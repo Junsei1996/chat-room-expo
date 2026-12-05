@@ -13,7 +13,7 @@ type ChatContextValue = {
   rooms: Room[];
   loading: boolean;
   refreshRooms: (search?: string, category?: string) => Promise<void>;
-  addRoom: (room: RoomCreateInput) => Promise<void>;
+  addRoom: (room: RoomCreateInput) => Promise<Room>;
   findRoomById: (id: string) => Room | undefined;
 };
 
@@ -47,6 +47,7 @@ export function ChatDataProvider({ children }: { children: React.ReactNode }) {
   const addRoom = useCallback(async (room: RoomCreateInput) => {
     const createdRoom = await createRoom(room);
     setRooms((current) => [createdRoom, ...current]);
+    return createdRoom;
   }, []);
 
   useEffect(() => {

@@ -3,7 +3,7 @@ import axios from "axios";
 
 // Local LAN address used during development (simulator / device on same network).
 // Change this to your machine's IP when testing on a physical device.
-const DEV_API_URL = "http://192.168.0.105:4000";
+const DEV_API_URL = "http://192.168.100.128:4000";
 
 // In production builds set EXPO_PUBLIC_API_URL to your deployed backend URL
 // (e.g. https://api.yourdomain.com). It is inlined by Expo at build time.

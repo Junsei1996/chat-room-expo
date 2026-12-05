@@ -1,246 +1,347 @@
-import { CategoryPill } from "@/components/ui/CategoryPill";
-import { useAuth } from "@/context/auth-context";
-import { useChatData } from "@/context/chat-context";
-import { categories, RoomCategory, RoomPrivacy } from "@/data/mock-chat";
+import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Pressable,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useState } from "react";
+import { Share, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeInDown, ZoomIn } from "react-native-reanimated";
+
+import { Button } from "@/components/ui/Button";
+import { PressableScale, triggerHaptic } from "@/components/ui/PressableScale";
+import { RoomCard } from "@/components/ui/RoomCard";
+import { Screen } from "@/components/ui/Screen";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TextField } from "@/components/ui/TextField";
+import { CategoryStyles, Fonts, Radius, Spacing, Type, withAlpha } from "@/constants/theme";
+import { useChatData } from "@/context/chat-context";
+import { useTheme } from "@/context/theme-context";
+import { categories, type RoomCategory, type RoomPrivacy } from "@/data/mock-chat";
+import type { Room } from "@/services/api";
+
+const NAME_LIMIT = 40;
+const DESCRIPTION_LIMIT = 160;
 
 export default function CreateRoomScreen() {
   const router = useRouter();
-  const { user, loading: authLoading } = useAuth();
+  const { colors } = useTheme();
   const { addRoom } = useChatData();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState<RoomCategory>("Tech");
   const [privacy, setPrivacy] = useState<RoomPrivacy>("Public");
-  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [created, setCreated] = useState<Room | null>(null);
 
-  useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace("/login");
-    }
-  }, [authLoading, user, router]);
+  const canSubmit = name.trim().length > 0 && description.trim().length > 0;
 
   const handleSubmit = async () => {
-    if (!name.trim() || !description.trim()) {
-      setConfirmation("Please complete the room name and description.");
+    if (!canSubmit) {
+      setError("Give your room a name and a short description.");
+      triggerHaptic("error");
       return;
     }
-
+    setError("");
     setIsSubmitting(true);
     try {
-      await addRoom({
+      const room = await addRoom({
         name: name.trim(),
         description: description.trim(),
         category,
         privacy,
       });
-      setConfirmation(`Room "${name.trim()}" created successfully.`);
+      triggerHaptic("success");
+      setCreated(room);
       setName("");
       setDescription("");
-    } catch (error) {
-      setConfirmation("Unable to create room. Please try again.");
-      console.warn(error);
+    } catch (err) {
+      console.warn(err);
+      triggerHaptic("error");
+      setError("Unable to create room. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  if (!authLoading && !user) {
-    return null;
+  if (created) {
+    return (
+      <Screen contentStyle={styles.successContent}>
+        <Animated.View
+          entering={ZoomIn.springify().damping(12)}
+          style={[styles.successHalo, { backgroundColor: colors.successSoft }]}
+        >
+          <View style={[styles.successIcon, { backgroundColor: colors.success }]}>
+            <Ionicons name="checkmark" size={40} color="#FFFFFF" />
+          </View>
+        </Animated.View>
+        <Animated.View entering={FadeInDown.delay(150)} style={styles.successText}>
+          <Text style={[styles.title, { color: colors.text, textAlign: "center" }]}>
+            {created.name} is live
+          </Text>
+          <Text style={[styles.subtitle, { color: colors.textSecondary, textAlign: "center" }]}>
+            Share this code so friends can join you.
+          </Text>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(250)} style={styles.codeWrap}>
+          <PressableScale
+            onPress={() =>
+              Share.share({ message: `Join me in "${created.name}" on ChatFlow with code ${created.code}` })
+            }
+            accessibilityLabel={`Room code ${created.code}. Tap to share.`}
+            style={[styles.codeCard, { backgroundColor: colors.surface, borderColor: colors.accent }]}
+          >
+            <Text style={[styles.codeLabel, { color: colors.textTertiary }]}>ROOM CODE</Text>
+            <Text style={[styles.code, { color: colors.text }]}>{created.code}</Text>
+            <View style={styles.shareHint}>
+              <Ionicons name="share-outline" size={14} color={colors.accent} />
+              <Text style={[styles.shareText, { color: colors.accent }]}>Tap to share</Text>
+            </View>
+          </PressableScale>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(350)} style={styles.successActions}>
+          <Button
+            label="Open room"
+            icon="arrow-forward"
+            onPress={() => {
+              const id = created.id;
+              setCreated(null);
+              router.push(`/room/${id}`);
+            }}
+          />
+          <Button label="Create another" variant="ghost" onPress={() => setCreated(null)} />
+        </Animated.View>
+      </Screen>
+    );
   }
 
+  const previewRoom: Room = {
+    id: "preview",
+    name: name.trim() || "Your room name",
+    description,
+    category,
+    privacy,
+    members: 1,
+    online: 1,
+    lastMessage: description.trim() || "Your description shows up here.",
+    lastActive: "Just now",
+    code: "",
+  };
+
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView
-        contentContainerStyle={styles.container}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={styles.title}>Create a Room</Text>
-        <Text style={styles.subtitle}>
-          Build your own space for chats, groups, or study sessions.
+    <Screen keyboard>
+      <Animated.View entering={FadeIn} style={styles.header}>
+        <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
+          New room
         </Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+          Set up a space for your people. You can share its code once it&apos;s live.
+        </Text>
+      </Animated.View>
 
-        <View style={styles.card}>
-          <Text style={styles.fieldLabel}>Room name</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Design feedback"
-            placeholderTextColor="#94A3B8"
-            value={name}
-            onChangeText={setName}
-          />
+      <View style={styles.section}>
+        <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>PREVIEW</Text>
+        <View pointerEvents="none">
+          <RoomCard room={previewRoom} onPress={() => {}} />
+        </View>
+      </View>
 
-          <Text style={styles.fieldLabel}>Description</Text>
-          <TextInput
-            style={[styles.input, styles.textArea]}
-            placeholder="Write a short room description"
-            placeholderTextColor="#94A3B8"
-            value={description}
-            onChangeText={setDescription}
-            multiline
-          />
+      <View style={styles.form}>
+        <TextField
+          label="Name"
+          icon="text-outline"
+          placeholder="Design feedback"
+          value={name}
+          onChangeText={(value) => setName(value.slice(0, NAME_LIMIT))}
+          hint={`${name.length}/${NAME_LIMIT}`}
+          returnKeyType="next"
+        />
+        <TextField
+          label="Description"
+          placeholder="What's this room about?"
+          value={description}
+          onChangeText={(value) => setDescription(value.slice(0, DESCRIPTION_LIMIT))}
+          hint={`${description.length}/${DESCRIPTION_LIMIT}`}
+          multiline
+        />
 
-          <Text style={styles.fieldLabel}>Category</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filtersRow}
-          >
-            {categories.map((item) => (
-              <CategoryPill
-                key={item}
-                label={item}
-                selected={item === category}
-                onPress={() => setCategory(item)}
-              />
-            ))}
-          </ScrollView>
-
-          <Text style={styles.fieldLabel}>Privacy</Text>
-          <View style={styles.privacyRow}>
-            {(["Public", "Private"] as RoomPrivacy[]).map((option) => (
-              <Pressable
-                key={option}
-                style={[
-                  styles.privacyOption,
-                  option === privacy && styles.privacySelected,
-                ]}
-                onPress={() => setPrivacy(option)}
-                android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-              >
-                <Text
+        <View style={styles.section}>
+          <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>CATEGORY</Text>
+          <View style={styles.categoryGrid}>
+            {categories.map((item) => {
+              const meta = CategoryStyles[item];
+              const selected = item === category;
+              return (
+                <PressableScale
+                  key={item}
+                  onPress={() => setCategory(item)}
+                  haptic="selection"
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={item}
                   style={[
-                    styles.privacyLabel,
-                    option === privacy && styles.privacyLabelSelected,
+                    styles.categoryTile,
+                    {
+                      backgroundColor: selected ? withAlpha(meta.color, 0.14) : colors.surface,
+                      borderColor: selected ? meta.color : colors.border,
+                    },
                   ]}
                 >
-                  {option}
-                </Text>
-              </Pressable>
-            ))}
+                  <Ionicons name={meta.icon} size={22} color={meta.color} />
+                  <Text style={[styles.categoryLabel, { color: colors.text }]}>{item}</Text>
+                </PressableScale>
+              );
+            })}
           </View>
-
-          {confirmation ? (
-            <Text style={styles.confirmation}>{confirmation}</Text>
-          ) : null}
-
-          <Pressable
-            style={styles.submitButton}
-            onPress={handleSubmit}
-            disabled={isSubmitting}
-            android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.submitLabel}>Create room</Text>
-            )}
-          </Pressable>
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        <View style={styles.section}>
+          <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>WHO CAN JOIN</Text>
+          <SegmentedControl<RoomPrivacy>
+            value={privacy}
+            onChange={setPrivacy}
+            options={[
+              { value: "Public", label: "Public", icon: "globe-outline" },
+              { value: "Private", label: "Private", icon: "lock-closed-outline" },
+            ]}
+          />
+          <Text style={[styles.helper, { color: colors.textTertiary }]}>
+            {privacy === "Public"
+              ? "Open to anyone who finds it in Rooms."
+              : "Marked private with a lock. Share the code to invite people."}
+          </Text>
+        </View>
+
+        {error ? (
+          <Animated.View
+            entering={FadeIn}
+            style={[styles.errorBox, { backgroundColor: colors.dangerSoft }]}
+            accessibilityLiveRegion="polite"
+          >
+            <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+          </Animated.View>
+        ) : null}
+
+        <Button
+          label="Create room"
+          icon="sparkles"
+          onPress={handleSubmit}
+          loading={isSubmitting}
+          disabled={!canSubmit}
+        />
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: "#070B1D",
-  },
-  container: {
-    padding: 20,
-    gap: 18,
+  header: {
+    gap: Spacing.xs,
+    marginBottom: Spacing.lg,
   },
   title: {
-    color: "#fff",
-    fontSize: 30,
-    fontWeight: "800",
+    ...Type.display,
   },
   subtitle: {
-    color: "#A6B0C3",
-    fontSize: 15,
-    lineHeight: 22,
+    ...Type.body,
   },
-  card: {
-    backgroundColor: "#11172E",
-    borderRadius: 28,
-    padding: 20,
-    gap: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+  form: {
+    gap: Spacing.lg,
+    marginTop: Spacing.lg,
   },
-  fieldLabel: {
-    color: "#94A3B8",
-    fontSize: 13,
+  section: {
+    gap: Spacing.xs,
+  },
+  sectionLabel: {
+    ...Type.caption,
     fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.8,
+    letterSpacing: 0.6,
   },
-  input: {
-    padding: 16,
-    borderRadius: 18,
-    backgroundColor: "#0E1329",
-    color: "#fff",
-    fontSize: 15,
-  },
-  textArea: {
-    minHeight: 120,
-    textAlignVertical: "top",
-  },
-  filtersRow: {
-    gap: 10,
-    paddingVertical: 6,
-  },
-  privacyRow: {
+  categoryGrid: {
     flexDirection: "row",
-    gap: 12,
+    flexWrap: "wrap",
+    gap: Spacing.xs,
   },
-  privacyOption: {
-    flex: 1,
-    borderRadius: 18,
-    paddingVertical: 14,
+  categoryTile: {
+    flexGrow: 1,
+    flexBasis: "30%",
     alignItems: "center",
-    backgroundColor: "#11172D",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: Spacing.md,
+    borderRadius: Radius.md,
+    borderWidth: 1.5,
   },
-  privacySelected: {
-    backgroundColor: "#6C5CE7",
-    borderColor: "#6C5CE7",
-  },
-  privacyLabel: {
-    color: "#E2E8F0",
+  categoryLabel: {
+    ...Type.caption,
     fontWeight: "700",
   },
-  privacyLabelSelected: {
-    color: "#fff",
+  helper: {
+    ...Type.caption,
   },
-  confirmation: {
-    color: "#86EFAC",
+  errorBox: {
+    padding: Spacing.sm,
+    borderRadius: Radius.sm,
+  },
+  errorText: {
+    ...Type.caption,
     fontWeight: "700",
-    marginTop: 8,
   },
-  submitButton: {
-    paddingVertical: 16,
-    borderRadius: 18,
-    backgroundColor: "#6C5CE7",
+  successContent: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: Spacing.lg,
+  },
+  successHalo: {
+    width: 128,
+    height: 128,
+    borderRadius: Radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  successIcon: {
+    width: 80,
+    height: 80,
+    borderRadius: Radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  successText: {
+    gap: Spacing.xs,
     alignItems: "center",
   },
-  submitLabel: {
-    color: "#fff",
+  codeWrap: {
+    alignSelf: "stretch",
+  },
+  codeCard: {
+    alignItems: "center",
+    gap: Spacing.xs,
+    padding: Spacing.lg,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    borderStyle: "dashed",
+  },
+  codeLabel: {
+    ...Type.caption,
     fontWeight: "700",
-    fontSize: 15,
+    letterSpacing: 1.2,
+  },
+  code: {
+    fontFamily: Fonts?.mono,
+    fontSize: 32,
+    fontWeight: "700",
+    letterSpacing: 4,
+  },
+  shareHint: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  shareText: {
+    ...Type.caption,
+    fontWeight: "700",
+  },
+  successActions: {
+    alignSelf: "stretch",
+    gap: Spacing.sm,
   },
 });

@@ -1,187 +1,164 @@
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image } from "expo-image";
+import { memo } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
-type ChatMessage = {
-  id: string;
-  roomId: string;
-  userId: string;
-  content?: string | null;
-  imageUrl?: string | null;
-  type: "text" | "image";
-  createdAt: string;
-  user: {
-    id: string;
-    name: string;
-    username?: string;
-  };
-  isCurrentUser?: boolean;
-};
+import { Avatar } from "@/components/ui/Avatar";
+import { Radius, Spacing, Type, colorForSeed } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
+import type { Message } from "@/services/api";
 
 type MessageBubbleProps = {
-  message: ChatMessage;
+  message: Message;
+  /** First message in a run from the same sender (shows name). */
+  isFirstInGroup: boolean;
+  /** Last message in a run from the same sender (shows avatar, time and tail). */
+  isLastInGroup: boolean;
+  /** Animate in (only for messages that arrive live). */
+  animate?: boolean;
+  onImagePress?: (uri: string) => void;
 };
 
-function getInitials(name: string) {
-  return name
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0].toUpperCase())
-    .join("");
+export function formatTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-function formatTimestamp(value: string) {
-  try {
-    return new Date(value).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return value;
-  }
-}
+const AVATAR_SIZE = 28;
 
-export function MessageBubble({ message }: MessageBubbleProps) {
-  const isCurrentUser = message.isCurrentUser ?? false;
-  const initials = getInitials(message.user.name);
-  const text = message.content;
-  const timestamp = formatTimestamp(message.createdAt);
+export const MessageBubble = memo(function MessageBubble({
+  message,
+  isFirstInGroup,
+  isLastInGroup,
+  animate = false,
+  onImagePress,
+}: MessageBubbleProps) {
+  const { colors } = useTheme();
+  const mine = message.isCurrentUser ?? false;
+  const isImage = message.type === "image" && !!message.imageUrl;
 
-  const avatar = (
-    <View
-      style={[
-        styles.avatar,
-        isCurrentUser ? styles.avatarRight : styles.avatarLeft,
-      ]}
-    >
-      <Text style={styles.avatarText}>{initials}</Text>
-    </View>
-  );
+  const bubbleColor = mine ? colors.accent : colors.bubbleOther;
+  const textColor = mine ? colors.onAccent : colors.bubbleOtherText;
+  const time = formatTime(message.createdAt);
+
+  const corners = mine
+    ? {
+        borderTopRightRadius: isFirstInGroup ? Radius.lg : 6,
+        borderBottomRightRadius: 6,
+      }
+    : {
+        borderTopLeftRadius: isFirstInGroup ? Radius.lg : 6,
+        borderBottomLeftRadius: 6,
+      };
 
   return (
-    <View
+    <Animated.View
+      entering={animate ? FadeInDown.springify().damping(18) : undefined}
       style={[
-        styles.container,
-        isCurrentUser ? styles.containerRight : styles.containerLeft,
+        styles.row,
+        mine ? styles.rowMine : styles.rowOther,
+        { marginTop: isFirstInGroup ? Spacing.sm : 2 },
       ]}
     >
-      {!isCurrentUser ? avatar : null}
-      <View
-        style={[
-          styles.bubble,
-          isCurrentUser ? styles.bubbleRight : styles.bubbleLeft,
-        ]}
-      >
-        {!isCurrentUser ? (
-          <Text style={styles.sender}>{message.user.name}</Text>
-        ) : null}
-        {message.type === "text" && text ? (
-          <Text
-            style={[
-              styles.messageText,
-              isCurrentUser ? styles.textRight : styles.textLeft,
-            ]}
-          >
-            {text}
+      {!mine ? (
+        <View style={styles.avatarSlot}>
+          {isLastInGroup ? (
+            <Avatar name={message.user.name} seed={message.userId} size={AVATAR_SIZE} />
+          ) : null}
+        </View>
+      ) : null}
+
+      <View style={[styles.column, mine ? styles.columnMine : styles.columnOther]}>
+        {!mine && isFirstInGroup ? (
+          <Text style={[styles.sender, { color: colorForSeed(message.userId) }]}>
+            {message.user.name}
           </Text>
         ) : null}
-        {message.type === "image" && message.imageUrl ? (
-          <Image source={{ uri: message.imageUrl }} style={styles.messageImage} />
+
+        {isImage ? (
+          <Pressable
+            onPress={() => onImagePress?.(message.imageUrl!)}
+            accessibilityRole="imagebutton"
+            accessibilityLabel={`Photo from ${mine ? "you" : message.user.name}. Tap to view.`}
+            style={[styles.imageBubble, corners, { borderColor: colors.border }]}
+          >
+            <Image
+              source={{ uri: message.imageUrl! }}
+              style={styles.image}
+              contentFit="cover"
+              transition={200}
+            />
+          </Pressable>
+        ) : (
+          <View style={[styles.bubble, corners, { backgroundColor: bubbleColor }]}>
+            <Text style={[styles.text, { color: textColor }]} selectable>
+              {message.content}
+            </Text>
+          </View>
+        )}
+
+        {isLastInGroup && time ? (
+          <Text style={[styles.time, { color: colors.textTertiary }]}>{time}</Text>
         ) : null}
-        <Text
-          style={[
-            styles.timestamp,
-            isCurrentUser ? styles.timestampRight : styles.timestampLeft,
-          ]}
-        >
-          {timestamp}
-        </Text>
       </View>
-      {isCurrentUser ? avatar : null}
-    </View>
+    </Animated.View>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  container: {
+  row: {
     flexDirection: "row",
     alignItems: "flex-end",
-    marginBottom: 16,
-    gap: 12,
+    gap: Spacing.xs,
   },
-  containerLeft: {
-    justifyContent: "flex-start",
-  },
-  containerRight: {
+  rowMine: {
     justifyContent: "flex-end",
+    paddingLeft: 56,
   },
-  bubble: {
-    maxWidth: "78%",
-    borderRadius: 22,
-    padding: 14,
-    backgroundColor: "#252B43",
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 10 },
+  rowOther: {
+    justifyContent: "flex-start",
+    paddingRight: 56,
   },
-  bubbleLeft: {
-    borderTopLeftRadius: 4,
+  avatarSlot: {
+    width: AVATAR_SIZE,
+    marginBottom: 22,
   },
-  bubbleRight: {
-    backgroundColor: "#4F46E5",
-    borderTopRightRadius: 4,
+  column: {
+    flexShrink: 1,
+    gap: 4,
+  },
+  columnMine: {
+    alignItems: "flex-end",
+  },
+  columnOther: {
+    alignItems: "flex-start",
   },
   sender: {
-    color: "#D8D4FE",
-    fontSize: 12,
+    ...Type.caption,
     fontWeight: "700",
-    marginBottom: 6,
+    marginLeft: Spacing.sm,
   },
-  messageText: {
-    fontSize: 14,
-    lineHeight: 20,
+  bubble: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: Radius.lg,
   },
-  textLeft: {
-    color: "#E2E8F0",
+  text: {
+    ...Type.body,
   },
-  textRight: {
-    color: "#fff",
+  imageBubble: {
+    borderRadius: Radius.lg,
+    overflow: "hidden",
+    borderWidth: 1,
   },
-  messageImage: {
+  image: {
     width: 220,
-    height: 140,
-    borderRadius: 18,
-    marginTop: 10,
-    backgroundColor: "#111827",
+    height: 260,
   },
-  timestamp: {
-    marginTop: 10,
-    fontSize: 12,
-  },
-  timestampLeft: {
-    color: "#94A3B8",
-    textAlign: "left",
-  },
-  timestampRight: {
-    color: "#D8D4FE",
-    textAlign: "right",
-  },
-  avatar: {
-    width: 38,
-    height: 38,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "#312E81",
-  },
-  avatarLeft: {
-    marginRight: 4,
-  },
-  avatarRight: {
-    marginLeft: 4,
-  },
-  avatarText: {
-    color: "#fff",
-    fontWeight: "700",
+  time: {
+    fontSize: 11,
+    marginHorizontal: Spacing.xs,
+    fontVariant: ["tabular-nums"],
   },
 });

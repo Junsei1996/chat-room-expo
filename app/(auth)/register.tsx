@@ -1,25 +1,41 @@
-import { useAuth } from "@/context/auth-context";
-import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-    ActivityIndicator,
-    Pressable,
-    StyleSheet,
-    Text,
-    TextInput,
-    View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated, { FadeIn, LinearTransition } from "react-native-reanimated";
+
+import { AuthShell } from "@/components/ui/AuthShell";
+import { Button } from "@/components/ui/Button";
+import { triggerHaptic } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
+import { Radius, Spacing, Type } from "@/constants/theme";
+import { useAuth } from "@/context/auth-context";
+import { useTheme } from "@/context/theme-context";
+
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function passwordStrength(value: string) {
+  let score = 0;
+  if (value.length >= 6) score++;
+  if (value.length >= 10) score++;
+  if (/[A-Z]/.test(value) && /[a-z]/.test(value)) score++;
+  if (/\d/.test(value) || /[^A-Za-z0-9]/.test(value)) score++;
+  return score; // 0..4
+}
+
+const strengthLabels = ["Too short", "Weak", "Okay", "Good", "Strong"];
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { user, loading, register } = useAuth();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [touched, setTouched] = useState(false);
+  const emailRef = useRef<TextInput>(null);
+  const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (!loading && user) {
@@ -27,175 +43,166 @@ export default function RegisterScreen() {
     }
   }, [loading, router, user]);
 
+  const emailValid = EMAIL_PATTERN.test(email.trim());
+  const strength = passwordStrength(password);
+  const canSubmit = name.trim().length > 0 && emailValid && password.length >= 6;
+
+  const strengthColor =
+    strength <= 1 ? colors.danger : strength === 2 ? "#F5A524" : colors.success;
+
   const handleSubmit = async () => {
+    setTouched(true);
+    if (!canSubmit) return;
     setError("");
     setSubmitting(true);
     try {
       await register(name.trim(), email.trim(), password);
+      triggerHaptic("success");
     } catch (err) {
-      setError(
-        (err as any)?.response?.data?.error ||
-          "Unable to register. Check your input.",
-      );
+      triggerHaptic("error");
+      setError((err as any)?.response?.data?.error || "Unable to register. Check your input.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.container}>
-        <View style={styles.hero}>
-          <Text style={styles.title}>Create an account</Text>
-          <Text style={styles.subtitle}>
-            Join ChatFlow and start creating secure rooms with live messaging.
+    <AuthShell
+      eyebrow="Join ChatFlow"
+      title="Create your account"
+      subtitle="Start rooms, invite friends with a code, and chat in real time."
+      footer={
+        <>
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>
+            Already have an account?
           </Text>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.inputRow}>
-            <Feather name="user-plus" color="#94A3B8" size={18} />
-            <TextInput
-              placeholder="Full name"
-              placeholderTextColor="#94A3B8"
-              style={styles.input}
-              value={name}
-              onChangeText={setName}
-            />
-          </View>
-          <View style={styles.inputRow}>
-            <Feather name="mail" color="#94A3B8" size={18} />
-            <TextInput
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              placeholder="Email address"
-              placeholderTextColor="#94A3B8"
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-            />
-          </View>
-          <View style={styles.inputRow}>
-            <Feather name="lock" color="#94A3B8" size={18} />
-            <TextInput
-              secureTextEntry
-              placeholder="Password"
-              placeholderTextColor="#94A3B8"
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-            />
-          </View>
-
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <Pressable
-            style={styles.submitButton}
-            onPress={handleSubmit}
-            disabled={submitting}
-            android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Text style={styles.submitLabel}>Register</Text>
-                <Feather name="arrow-right" color="#fff" size={18} />
-              </>
-            )}
+          <Pressable onPress={() => router.replace("/login")} hitSlop={12}>
+            <Text style={[styles.footerLink, { color: colors.accent }]}>Sign in</Text>
           </Pressable>
-        </View>
-
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>Already have an account?</Text>
-          <Pressable onPress={() => router.push("/login")}>
-            <Text style={styles.footerLink}>Sign in</Text>
-          </Pressable>
-        </View>
+        </>
+      }
+    >
+      <TextField
+        label="Name"
+        icon="person-outline"
+        placeholder="Ava Chen"
+        autoComplete="name"
+        textContentType="name"
+        returnKeyType="next"
+        value={name}
+        onChangeText={setName}
+        onSubmitEditing={() => emailRef.current?.focus()}
+        error={touched && !name.trim() ? "Tell us what to call you." : null}
+      />
+      <TextField
+        ref={emailRef}
+        label="Email"
+        icon="mail-outline"
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        placeholder="you@example.com"
+        returnKeyType="next"
+        value={email}
+        onChangeText={setEmail}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+        error={touched && !emailValid ? "Enter a valid email address." : null}
+      />
+      <View style={styles.passwordBlock}>
+        <TextField
+          ref={passwordRef}
+          label="Password"
+          icon="lock-closed-outline"
+          secureTextEntry
+          autoComplete="new-password"
+          textContentType="newPassword"
+          placeholder="At least 6 characters"
+          returnKeyType="go"
+          value={password}
+          onChangeText={setPassword}
+          onSubmitEditing={handleSubmit}
+        />
+        {password.length > 0 ? (
+          <Animated.View entering={FadeIn} style={styles.meterRow}>
+            <View style={[styles.meterTrack, { backgroundColor: colors.surfaceMuted }]}>
+              <Animated.View
+                layout={LinearTransition.duration(250)}
+                style={[
+                  styles.meterFill,
+                  { backgroundColor: strengthColor, width: `${Math.max(strength, 0.5) * 25}%` },
+                ]}
+              />
+            </View>
+            <Text style={[styles.meterLabel, { color: strengthColor }]}>
+              {strengthLabels[strength]}
+            </Text>
+          </Animated.View>
+        ) : null}
       </View>
-    </SafeAreaView>
+
+      {error ? (
+        <Animated.View
+          entering={FadeIn}
+          style={[styles.errorBox, { backgroundColor: colors.dangerSoft }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+        </Animated.View>
+      ) : null}
+
+      <Button
+        label="Create account"
+        icon="arrow-forward"
+        onPress={handleSubmit}
+        loading={submitting}
+        style={styles.submit}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: "#070B1D",
+  passwordBlock: {
+    gap: Spacing.xs,
   },
-  container: {
-    flex: 1,
-    padding: 20,
-    justifyContent: "center",
-    gap: 18,
-  },
-  hero: {
-    gap: 10,
-  },
-  title: {
-    color: "#fff",
-    fontSize: 32,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#A6B0C3",
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  card: {
-    backgroundColor: "#11172E",
-    borderRadius: 28,
-    padding: 20,
-    gap: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  inputRow: {
+  meterRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 18,
-    backgroundColor: "#10152D",
+    gap: Spacing.sm,
   },
-  input: {
+  meterTrack: {
     flex: 1,
-    color: "#fff",
-    fontSize: 15,
+    height: 4,
+    borderRadius: Radius.pill,
+    overflow: "hidden",
+  },
+  meterFill: {
+    height: "100%",
+    borderRadius: Radius.pill,
+  },
+  meterLabel: {
+    ...Type.caption,
+    fontWeight: "700",
+    width: 72,
+    textAlign: "right",
+  },
+  errorBox: {
+    padding: Spacing.sm,
+    borderRadius: Radius.sm,
   },
   errorText: {
-    color: "#FB7185",
-    fontSize: 14,
-    marginTop: 4,
-  },
-  submitButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 16,
-    borderRadius: 18,
-    backgroundColor: "#6C5CE7",
-  },
-  submitLabel: {
-    color: "#fff",
+    ...Type.caption,
     fontWeight: "700",
-    fontSize: 15,
   },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
+  submit: {
+    marginTop: Spacing.xs,
   },
   footerText: {
-    color: "#94A3B8",
-    fontSize: 14,
+    ...Type.body,
   },
   footerLink: {
-    color: "#fff",
+    ...Type.body,
     fontWeight: "700",
-    fontSize: 14,
   },
 });

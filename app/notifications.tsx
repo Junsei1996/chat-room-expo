@@ -1,161 +1,90 @@
-import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { useRouter } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { StyleSheet, Text, View } from "react-native";
 
-const notificationItems = [
-  {
-    label: "Message previews",
-    description: "Show message snippets in notifications.",
-  },
-  {
-    label: "Room mentions",
-    description: "Receive a notification when someone mentions you.",
-  },
-  {
-    label: "New room invites",
-    description: "Get alerted when you are invited to a room.",
-  },
-];
+import { Header } from "@/components/ui/Header";
+import { Screen } from "@/components/ui/Screen";
+import { SettingsGroup, SettingsRow } from "@/components/ui/SettingsRow";
+import { Spacing, Type } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
+
+type SettingKey = "previews" | "mentions" | "invites" | "sounds";
 
 export default function NotificationsScreen() {
-  const router = useRouter();
-  const [settings, setSettings] = useState<Record<string, boolean>>({
-    "Message previews": true,
-    "Room mentions": true,
-    "New room invites": false,
+  const { colors } = useTheme();
+  const [settings, setSettings] = useState<Record<SettingKey, boolean>>({
+    previews: true,
+    mentions: true,
+    invites: false,
+    sounds: true,
   });
 
-  const toggleItem = (label: string) => {
-    setSettings((current) => ({
-      ...current,
-      [label]: !current[label],
-    }));
-  };
-
-  const handleBack = () => {
-    if (router.canGoBack?.()) {
-      router.back();
-    } else {
-      router.replace("/profile");
-    }
-  };
+  const set = (key: SettingKey) => (value: boolean) =>
+    setSettings((current) => ({ ...current, [key]: value }));
 
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.headerRow}>
-          <Pressable
-            onPress={handleBack}
-            style={styles.backButton}
-            android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-          >
-            <Ionicons name="arrow-back" size={22} color="#fff" />
-          </Pressable>
-          <Text style={styles.title}>Notifications</Text>
-        </View>
+    <Screen>
+      <Header
+        title="Notifications"
+        subtitle="Choose what ChatFlow alerts you about."
+        fallbackHref="/profile"
+      />
 
-        <Text style={styles.subtitle}>
-          Control how ChatFlow alerts you about new messages, mentions, and
-          room activity.
+      <View style={styles.groups}>
+        <SettingsGroup title="Messages">
+          <SettingsRow
+            title="Message previews"
+            description="Show snippets in notifications"
+            icon="chatbubble-ellipses-outline"
+            iconColor="#3B82F6"
+            toggleValue={settings.previews}
+            onToggle={set("previews")}
+          />
+          <SettingsRow
+            title="Mentions"
+            description="When someone mentions you"
+            icon="at-outline"
+            iconColor="#8B5CF6"
+            toggleValue={settings.mentions}
+            onToggle={set("mentions")}
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title="Rooms">
+          <SettingsRow
+            title="Room invites"
+            description="When you're invited to a room"
+            icon="mail-unread-outline"
+            iconColor="#10B981"
+            toggleValue={settings.invites}
+            onToggle={set("invites")}
+          />
+          <SettingsRow
+            title="Sounds"
+            description="Play a sound for new messages"
+            icon="volume-high-outline"
+            iconColor="#F59E0B"
+            toggleValue={settings.sounds}
+            onToggle={set("sounds")}
+            last
+          />
+        </SettingsGroup>
+
+        <Text style={[styles.note, { color: colors.textTertiary }]}>
+          These preferences are saved on this screen only for now. Push notifications aren&apos;t
+          connected yet.
         </Text>
-
-        <View style={styles.card}>
-          {notificationItems.map((item) => (
-            <Pressable
-              key={item.label}
-              style={styles.optionRow}
-              onPress={() => toggleItem(item.label)}
-              android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-            >
-              <View style={styles.optionText}>
-                <Text style={styles.optionLabel}>{item.label}</Text>
-                <Text style={styles.optionDescription}>{item.description}</Text>
-              </View>
-              <View
-                style={[
-                  styles.toggle,
-                  settings[item.label] && styles.toggleActive,
-                ]}
-              />
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
-    </SafeAreaView>
+      </View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: "#070B1D",
+  groups: {
+    gap: Spacing.lg,
   },
-  container: {
-    padding: 20,
-    gap: 18,
-  },
-  headerRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-  },
-  backButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: "rgba(255,255,255,0.04)",
-  },
-  title: {
-    color: "#fff",
-    fontSize: 28,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#94A3B8",
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  card: {
-    backgroundColor: "#11172F",
-    borderRadius: 28,
-    padding: 20,
-    gap: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  optionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 12,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.08)",
-  },
-  optionText: {
-    flex: 1,
-    gap: 4,
-  },
-  optionLabel: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "700",
-  },
-  optionDescription: {
-    color: "#94A3B8",
-    fontSize: 13,
-  },
-  toggle: {
-    width: 42,
-    height: 24,
-    borderRadius: 999,
-    backgroundColor: "#334155",
-  },
-  toggleActive: {
-    backgroundColor: "#6C5CE7",
+  note: {
+    ...Type.caption,
+    paddingHorizontal: Spacing.xxs,
   },
 });

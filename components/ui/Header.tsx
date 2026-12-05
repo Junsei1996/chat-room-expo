@@ -1,82 +1,86 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useRouter, type Href } from "expo-router";
+import { StyleSheet, Text, View } from "react-native";
+
+import { IconButton } from "@/components/ui/IconButton";
+import { Spacing, Type } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
 
 type HeaderProps = {
   title: string;
   subtitle?: string;
-  onBack?: () => void;
+  /** Route used when there is no screen to go back to. */
+  fallbackHref?: Href;
+  showBack?: boolean;
   rightIcon?: keyof typeof Ionicons.glyphMap;
+  rightLabel?: string;
   onRightPress?: () => void;
 };
 
+/** Large-title header used by secondary screens. */
 export function Header({
   title,
   subtitle,
-  onBack,
+  fallbackHref = "/rooms",
+  showBack = true,
   rightIcon,
+  rightLabel,
   onRightPress,
 }: HeaderProps) {
+  const router = useRouter();
+  const { colors } = useTheme();
+
+  const handleBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace(fallbackHref);
+    }
+  };
+
   return (
-    <View style={styles.header}>
-      <View style={styles.leftColumn}>
-        {onBack ? (
-          <Pressable
-            style={styles.iconButton}
-            onPress={onBack}
-            android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-          >
-            <Ionicons name="chevron-back" size={24} color="#fff" />
-          </Pressable>
-        ) : null}
-        <View style={styles.textContainer}>
-          <Text style={styles.title}>{title}</Text>
-          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
+    <View style={styles.wrapper}>
+      {showBack || rightIcon ? (
+        <View style={styles.toolbar}>
+          {showBack ? (
+            <IconButton icon="chevron-back" accessibilityLabel="Go back" onPress={handleBack} />
+          ) : (
+            <View />
+          )}
+          {rightIcon && onRightPress ? (
+            <IconButton
+              icon={rightIcon}
+              accessibilityLabel={rightLabel ?? "More options"}
+              onPress={onRightPress}
+            />
+          ) : null}
         </View>
-      </View>
-      {rightIcon ? (
-        <Pressable
-          style={styles.iconButton}
-          onPress={onRightPress}
-          android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-        >
-          <Ionicons name={rightIcon} size={24} color="#fff" />
-        </Pressable>
+      ) : null}
+      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
+        {title}
+      </Text>
+      {subtitle ? (
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
       ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
+  wrapper: {
+    gap: Spacing.xs,
+    marginBottom: Spacing.lg,
+  },
+  toolbar: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    gap: 12,
-    marginBottom: 24,
-  },
-  leftColumn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  iconButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    backgroundColor: "rgba(255,255,255,0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  textContainer: {
-    gap: 4,
+    marginBottom: Spacing.md,
   },
   title: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "800",
+    ...Type.display,
   },
   subtitle: {
-    color: "#B8C0CC",
-    fontSize: 13,
+    ...Type.body,
   },
 });

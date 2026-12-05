@@ -1,24 +1,25 @@
-import { useAuth } from "@/context/auth-context";
-import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+
+import { AuthShell } from "@/components/ui/AuthShell";
+import { Button } from "@/components/ui/Button";
+import { triggerHaptic } from "@/components/ui/PressableScale";
+import { TextField } from "@/components/ui/TextField";
+import { Radius, Spacing, Type } from "@/constants/theme";
+import { useAuth } from "@/context/auth-context";
+import { useTheme } from "@/context/theme-context";
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { colors } = useTheme();
   const { user, loading, login } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const passwordRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (!loading && user) {
@@ -26,15 +27,19 @@ export default function LoginScreen() {
     }
   }, [loading, router, user]);
 
+  const canSubmit = email.trim().length > 0 && password.length > 0;
+
   const handleSubmit = async () => {
+    if (!canSubmit) return;
     setError("");
     setSubmitting(true);
     try {
       await login(email.trim(), password);
+      triggerHaptic("success");
     } catch (err) {
+      triggerHaptic("error");
       setError(
-        (err as any)?.response?.data?.error ||
-          "Unable to sign in. Check your credentials.",
+        (err as any)?.response?.data?.error || "Unable to sign in. Check your credentials.",
       );
     } finally {
       setSubmitting(false);
@@ -42,149 +47,85 @@ export default function LoginScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.container}>
-        <View style={styles.hero}>
-          <Text style={styles.title}>Welcome back</Text>
-          <Text style={styles.subtitle}>
-            Sign in to continue chatting in secure, real-time rooms.
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.inputRow}>
-            <Feather name="mail" color="#94A3B8" size={18} />
-            <TextInput
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              placeholder="Email address"
-              placeholderTextColor="#94A3B8"
-              style={styles.input}
-              value={email}
-              onChangeText={setEmail}
-            />
-          </View>
-          <View style={styles.inputRow}>
-            <Feather name="lock" color="#94A3B8" size={18} />
-            <TextInput
-              secureTextEntry
-              placeholder="Password"
-              placeholderTextColor="#94A3B8"
-              style={styles.input}
-              value={password}
-              onChangeText={setPassword}
-            />
-          </View>
-
-          {error ? <Text style={styles.errorText}>{error}</Text> : null}
-
-          <Pressable
-            style={styles.submitButton}
-            onPress={handleSubmit}
-            disabled={submitting}
-            android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-          >
-            {submitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Text style={styles.submitLabel}>Sign in</Text>
-                <Feather name="arrow-right" color="#fff" size={18} />
-              </>
-            )}
+    <AuthShell
+      eyebrow="ChatFlow"
+      title="Welcome back"
+      subtitle="Sign in to pick up your conversations where you left off."
+      footer={
+        <>
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>New here?</Text>
+          <Pressable onPress={() => router.replace("/register")} hitSlop={12}>
+            <Text style={[styles.footerLink, { color: colors.accent }]}>Create an account</Text>
           </Pressable>
-        </View>
+        </>
+      }
+    >
+      <TextField
+        label="Email"
+        icon="mail-outline"
+        autoCapitalize="none"
+        autoComplete="email"
+        keyboardType="email-address"
+        textContentType="emailAddress"
+        placeholder="you@example.com"
+        returnKeyType="next"
+        value={email}
+        onChangeText={setEmail}
+        onSubmitEditing={() => passwordRef.current?.focus()}
+      />
+      <TextField
+        ref={passwordRef}
+        label="Password"
+        icon="lock-closed-outline"
+        secureTextEntry
+        autoComplete="current-password"
+        textContentType="password"
+        placeholder="Your password"
+        returnKeyType="go"
+        value={password}
+        onChangeText={setPassword}
+        onSubmitEditing={handleSubmit}
+      />
 
-        <View style={styles.footer}>
-          <Text style={styles.footerText}>New to ChatFlow?</Text>
-          <Pressable onPress={() => router.push("/register")}>
-            <Text style={styles.footerLink}>Create your account</Text>
-          </Pressable>
-        </View>
-      </View>
-    </SafeAreaView>
+      {error ? (
+        <Animated.View
+          entering={FadeIn}
+          style={[styles.errorBox, { backgroundColor: colors.dangerSoft }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+        </Animated.View>
+      ) : null}
+
+      <Button
+        label="Sign in"
+        icon="arrow-forward"
+        onPress={handleSubmit}
+        loading={submitting}
+        disabled={!canSubmit}
+        style={styles.submit}
+      />
+    </AuthShell>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: "#070B1D",
-  },
-  container: {
-    flex: 1,
-    padding: 20,
-    justifyContent: "center",
-    gap: 18,
-  },
-  hero: {
-    gap: 10,
-  },
-  title: {
-    color: "#fff",
-    fontSize: 32,
-    fontWeight: "800",
-  },
-  subtitle: {
-    color: "#A6B0C3",
-    fontSize: 16,
-    lineHeight: 24,
-  },
-  card: {
-    backgroundColor: "#11172E",
-    borderRadius: 28,
-    padding: 20,
-    gap: 14,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-  },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 18,
-    backgroundColor: "#10152D",
-  },
-  input: {
-    flex: 1,
-    color: "#fff",
-    fontSize: 15,
+  errorBox: {
+    padding: Spacing.sm,
+    borderRadius: Radius.sm,
   },
   errorText: {
-    color: "#FB7185",
-    fontSize: 14,
-    marginTop: 4,
-  },
-  submitButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 16,
-    borderRadius: 18,
-    backgroundColor: "#6C5CE7",
-  },
-  submitLabel: {
-    color: "#fff",
+    ...Type.caption,
     fontWeight: "700",
-    fontSize: 15,
   },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    alignItems: "center",
-    gap: 6,
+  submit: {
+    marginTop: Spacing.xs,
   },
   footerText: {
-    color: "#94A3B8",
-    fontSize: 14,
+    ...Type.body,
   },
   footerLink: {
-    color: "#fff",
+    ...Type.body,
     fontWeight: "700",
-    fontSize: 14,
   },
 });

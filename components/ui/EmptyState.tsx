@@ -1,67 +1,68 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+
+import { Button } from "@/components/ui/Button";
+import { Radius, Spacing, Type } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
 
 type EmptyStateProps = {
-  icon?: keyof typeof Ionicons.glyphMap;
+  icon: keyof typeof Ionicons.glyphMap;
   title: string;
   subtitle: string;
   actionLabel?: string;
   onAction?: () => void;
 };
 
-export function EmptyState({
-  icon = "chatbubbles-outline",
-  title,
-  subtitle,
-  actionLabel,
-  onAction,
-}: EmptyStateProps) {
+export function EmptyState({ icon, title, subtitle, actionLabel, onAction }: EmptyStateProps) {
+  const { colors } = useTheme();
+
   return (
-    <View style={styles.container}>
-      <Ionicons name={icon} size={40} color="#8D98A6" />
-      <Text style={styles.title}>{title}</Text>
-      <Text style={styles.subtitle}>{subtitle}</Text>
+    <Animated.View entering={FadeIn.duration(300)} style={styles.container}>
+      <View style={[styles.iconHalo, { backgroundColor: colors.accentSoft }]}>
+        <View style={[styles.iconCircle, { backgroundColor: colors.surface }]}>
+          <Ionicons name={icon} size={28} color={colors.accent} />
+        </View>
+      </View>
+      <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+      <Text style={[styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text>
       {actionLabel && onAction ? (
-        <Pressable style={styles.actionButton} onPress={onAction}>
-          <Text style={styles.actionLabel}>{actionLabel}</Text>
-        </Pressable>
+        <Button label={actionLabel} onPress={onAction} variant="secondary" compact />
       ) : null}
-    </View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    padding: 28,
+    alignItems: "center",
+    paddingVertical: Spacing.xxl,
+    paddingHorizontal: Spacing.lg,
+    gap: Spacing.sm,
+  },
+  iconHalo: {
+    width: 96,
+    height: 96,
+    borderRadius: Radius.pill,
     alignItems: "center",
     justifyContent: "center",
-    gap: 12,
-    borderRadius: 24,
-    backgroundColor: "rgba(255,255,255,0.05)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    marginTop: 24,
+    marginBottom: Spacing.xs,
+  },
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.pill,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "700",
+    ...Type.title,
     textAlign: "center",
   },
   subtitle: {
-    color: "#B8C0CC",
-    fontSize: 14,
+    ...Type.body,
     textAlign: "center",
-    lineHeight: 20,
-  },
-  actionButton: {
-    paddingVertical: 12,
-    paddingHorizontal: 24,
-    backgroundColor: "#6C5CE7",
-    borderRadius: 999,
-  },
-  actionLabel: {
-    color: "#fff",
-    fontWeight: "700",
+    maxWidth: 300,
+    marginBottom: Spacing.xs,
   },
 });

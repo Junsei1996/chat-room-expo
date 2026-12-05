@@ -1,53 +1,95 @@
-import { ChatInput } from "@/components/ui/ChatInput";
-import { EmptyState } from "@/components/ui/EmptyState";
-import { Header } from "@/components/ui/Header";
-import { MessageBubble } from "@/components/ui/MessageBubble";
-import { useAuth } from "@/context/auth-context";
-import { useChatData } from "@/context/chat-context";
-import { getRoomMessages, Message, uploadImage } from "@/services/api";
-import { getSocket } from "@/services/socket";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { Ionicons } from "@expo/vector-icons";
+import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
+import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  FlatList,
   KeyboardAvoidingView,
-  Platform,
+  Modal,
   Pressable,
-  ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
 } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import Animated, { FadeIn, FadeInUp, FadeOutUp } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { ChatInput } from "@/components/ui/ChatInput";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { IconButton } from "@/components/ui/IconButton";
+import { LiveDot } from "@/components/ui/LiveDot";
+import { MessageBubble } from "@/components/ui/MessageBubble";
+import { triggerHaptic } from "@/components/ui/PressableScale";
+import { CategoryStyles, Radius, Spacing, Type, withAlpha } from "@/constants/theme";
+import { useAuth } from "@/context/auth-context";
+import { useChatData } from "@/context/chat-context";
+import { useTheme } from "@/context/theme-context";
+import { getRoomById, getRoomMessages, uploadImage, type Message, type Room } from "@/services/api";
+import { getSocket } from "@/services/socket";
+
+/** Messages from the same person within this window are visually grouped. */
+const GROUP_WINDOW_MS = 5 * 60 * 1000;
+
+function sameGroup(a: Message | undefined, b: Message | undefined) {
+  if (!a || !b || a.userId !== b.userId) return false;
+  return Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) < GROUP_WINDOW_MS;
+}
+
+function dayLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return "Today";
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+}
 
 export default function ChatRoomScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const params = useLocalSearchParams<{ id: string }>();
+  const roomId = String(params.id ?? "");
   const { user, token, loading: authLoading } = useAuth();
   const { findRoomById } = useChatData();
-  const roomId = String(params.id ?? "");
-  const room = findRoomById(roomId);
+
+  const contextRoom = findRoomById(roomId);
+  const [fetchedRoom, setFetchedRoom] = useState<Room | null>(null);
+  const [roomMissing, setRoomMissing] = useState(false);
+  const room = contextRoom ?? fetchedRoom;
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingMessages, setLoadingMessages] = useState(true);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
-  const scrollRef = useRef<ScrollView | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
   const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
-  const insets = useSafeAreaInsets();
+  /** Ids present when history loaded; anything else arrived live and animates in. */
+  const initialIdsRef = useRef<Set<string>>(new Set());
+
+  // Rooms joined by code may not be in the list; fetch them directly.
+  useEffect(() => {
+    if (contextRoom || !token || !roomId) return;
+    let active = true;
+    getRoomById(roomId)
+      .then((data) => active && setFetchedRoom(data))
+      .catch(() => active && setRoomMissing(true));
+    return () => {
+      active = false;
+    };
+  }, [contextRoom, roomId, token]);
+
+  const hasRoom = !!room;
 
   useEffect(() => {
-    if (!authLoading && !user) {
-      router.replace("/login");
-    }
-  }, [authLoading, router, user]);
-
-  useEffect(() => {
-    if (!room || !token) {
-      return;
-    }
+    if (!hasRoom || !token) return;
 
     let isMounted = true;
     // Reset UI for the new room before fetching its message history.
@@ -59,62 +101,40 @@ export default function ChatRoomScreen() {
     getRoomMessages(roomId)
       .then((data) => {
         if (!isMounted) return;
+        initialIdsRef.current = new Set(data.map((message) => message.id));
         setMessages(
-          data.map((message) => ({
-            ...message,
-            isCurrentUser: message.userId === user?.id,
-          })),
+          data.map((message) => ({ ...message, isCurrentUser: message.userId === user?.id })),
         );
       })
       .catch(() => {
-        if (!isMounted) return;
-        setStatusMessage("Unable to load messages. Please try again.");
+        if (isMounted) setStatusMessage("Unable to load messages. Go back and try again.");
       })
       .finally(() => {
-        if (!isMounted) return;
-        setLoadingMessages(false);
+        if (isMounted) setLoadingMessages(false);
       });
 
     return () => {
       isMounted = false;
     };
-  }, [room, roomId, token, user?.id]);
+  }, [hasRoom, roomId, token, user?.id]);
 
   useEffect(() => {
-    if (!room || !token) {
-      return;
-    }
+    if (!hasRoom || !token) return;
 
     const socket = getSocket(token);
     socketRef.current = socket;
 
     const handleNewMessage = (message: Message) => {
+      if (message.roomId && message.roomId !== roomId) return;
       setMessages((current) => {
-        if (current.some((item) => item.id === message.id)) {
-          return current;
-        }
-
-        return [
-          ...current,
-          {
-            ...message,
-            isCurrentUser: message.userId === user?.id,
-          },
-        ];
+        if (current.some((item) => item.id === message.id)) return current;
+        return [...current, { ...message, isCurrentUser: message.userId === user?.id }];
       });
-
-      setTimeout(() => {
-        scrollRef.current?.scrollToEnd({ animated: true });
-      }, 80);
+      if (message.userId !== user?.id) triggerHaptic("light");
     };
 
-    const handleRoomPresence = (payload: {
-      roomId: string;
-      onlineCount: number;
-    }) => {
-      if (payload.roomId === roomId) {
-        setOnlineCount(payload.onlineCount);
-      }
+    const handleRoomPresence = (payload: { roomId: string; onlineCount: number }) => {
+      if (payload.roomId === roomId) setOnlineCount(payload.onlineCount);
     };
 
     socket.on("new-message", handleNewMessage);
@@ -126,19 +146,24 @@ export default function ChatRoomScreen() {
       socket.off("room-presence", handleRoomPresence);
       socket.emit("leave-room", { roomId });
     };
-  }, [room, roomId, token, user?.id]);
+  }, [hasRoom, roomId, token, user?.id]);
+
+  // Auto-dismiss status banners.
+  useEffect(() => {
+    if (!statusMessage) return;
+    const handle = setTimeout(() => setStatusMessage(null), 4000);
+    return () => clearTimeout(handle);
+  }, [statusMessage]);
 
   const handleSend = () => {
     const trimmed = draft.trim();
-    if (!trimmed || !socketRef.current) {
+    if (!trimmed) return;
+    if (!socketRef.current?.connected) {
+      setStatusMessage("You're offline. Reconnecting…");
+      socketRef.current?.connect();
       return;
     }
-
-    socketRef.current.emit("send-message", {
-      roomId,
-      type: "text",
-      content: trimmed,
-    });
+    socketRef.current.emit("send-message", { roomId, type: "text", content: trimmed });
     setDraft("");
   };
 
@@ -148,17 +173,14 @@ export default function ChatRoomScreen() {
       return;
     }
 
-    // Ensure the native ImagePicker module is available in this environment
-    if (!ImagePicker || typeof ImagePicker.requestMediaLibraryPermissionsAsync !== "function") {
-      setStatusMessage(
-        "Image picker is unavailable in this environment. Run on a device or ensure expo-image-picker is installed in your dev client.",
-      );
+    if (typeof ImagePicker.requestMediaLibraryPermissionsAsync !== "function") {
+      setStatusMessage("The image picker isn't available in this build.");
       return;
     }
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      setStatusMessage("Photo permission is required to attach images.");
+      setStatusMessage("Allow photo access in Settings to share images.");
       return;
     }
 
@@ -167,188 +189,313 @@ export default function ChatRoomScreen() {
       quality: 0.7,
       allowsEditing: false,
     });
+    if (result.canceled) return;
 
-    const canceled =
-      ("canceled" in result && result.canceled) ||
-      ("cancelled" in result && result.cancelled);
-    if (canceled) {
-      return;
-    }
-
-    const asset = Array.isArray((result as any).assets)
-      ? (result as any).assets[0]
-      : null;
-    const uri = asset?.uri ?? (result as any).uri;
-
+    const uri = result.assets?.[0]?.uri;
     if (!uri) {
-      setStatusMessage("Unable to read selected image.");
+      setStatusMessage("Unable to read the selected image.");
       return;
     }
 
-    setStatusMessage(null);
-
+    setUploading(true);
     try {
       const imageUrl = await uploadImage(uri);
-      socketRef.current.emit("send-message", {
-        roomId,
-        type: "image",
-        imageUrl,
-      });
+      socketRef.current.emit("send-message", { roomId, type: "image", imageUrl });
+      triggerHaptic("success");
     } catch {
+      triggerHaptic("error");
       setStatusMessage("Image upload failed. Please try again.");
+    } finally {
+      setUploading(false);
     }
   };
 
   const handleBack = () => {
-    if (router.canGoBack?.()) {
-      router.back();
-    } else {
-      router.replace("/rooms");
-    }
+    if (router.canGoBack()) router.back();
+    else router.replace("/rooms");
   };
+
+  const handleShare = () => {
+    if (!room) return;
+    Share.share({
+      message: `Join me in "${room.name}" on ChatFlow with code ${room.code}`,
+    }).catch(() => {});
+  };
+
+  // Inverted list: newest first. Grouping is computed in chronological order.
+  const listData = useMemo(() => {
+    return messages
+      .map((message, index) => {
+        const previous = messages[index - 1];
+        const next = messages[index + 1];
+        const newDay =
+          !previous ||
+          new Date(previous.createdAt).toDateString() !== new Date(message.createdAt).toDateString();
+        return {
+          message,
+          isFirstInGroup: newDay || !sameGroup(previous, message),
+          isLastInGroup: !sameGroup(message, next),
+          dayLabel: newDay ? dayLabel(message.createdAt) : null,
+        };
+      })
+      .reverse();
+  }, [messages]);
+
+  const openViewer = useCallback((uri: string) => setViewerUri(uri), []);
+
+  if (!authLoading && !user) {
+    return <Redirect href="/login" />;
+  }
 
   if (!room) {
     return (
-      <SafeAreaView style={styles.page}>
-        <View style={styles.missingContainer}>
-          <Text style={styles.missingTitle}>Room not found</Text>
-          <Text style={styles.missingSubtitle}>
-            The chat room may have been removed or the link is invalid.
-          </Text>
-          <Pressable
-            style={styles.backButton}
-            onPress={() => router.push("/rooms")}
-          >
-            <Text style={styles.backLabel}>Back to rooms</Text>
-          </Pressable>
-        </View>
-      </SafeAreaView>
+      <View style={[styles.page, styles.centered, { backgroundColor: colors.background, paddingTop: insets.top }]}>
+        {roomMissing ? (
+          <EmptyState
+            icon="compass-outline"
+            title="Room not found"
+            subtitle="It may have been removed, or the link is invalid."
+            actionLabel="Back to rooms"
+            onAction={() => router.replace("/rooms")}
+          />
+        ) : (
+          <ActivityIndicator color={colors.accent} />
+        )}
+      </View>
     );
   }
 
+  const category = CategoryStyles[room.category] ?? CategoryStyles.Random;
+  const online = onlineCount ?? room.online;
+
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={[styles.headerWrapper, { paddingTop: 12 + insets.top }]}> 
-        <Header
-          title={room.name}
-          subtitle={`${onlineCount ?? room.online} online • ${room.privacy}`}
-          onBack={handleBack}
-          rightIcon="ellipsis-vertical"
-          onRightPress={() =>
-            setStatusMessage("Room options are not available yet.")
-          }
-        />
-      </View>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-        keyboardVerticalOffset={100 + insets.top}
+    <KeyboardAvoidingView behavior="padding" style={[styles.page, { backgroundColor: colors.background }]}>
+      {/* Header */}
+      <View
+        style={[
+          styles.header,
+          { paddingTop: insets.top + Spacing.xs, borderBottomColor: colors.border, backgroundColor: colors.background },
+        ]}
       >
-        {loadingMessages ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator color="#fff" />
+        <IconButton icon="chevron-back" variant="plain" accessibilityLabel="Back" onPress={handleBack} />
+        <View style={[styles.roomTile, { backgroundColor: withAlpha(category.color, 0.14) }]}>
+          <Ionicons name={category.icon} size={18} color={category.color} />
+        </View>
+        <View style={styles.headerText}>
+          <View style={styles.headerTitleRow}>
+            <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
+              {room.name}
+            </Text>
+            {room.privacy === "Private" ? (
+              <Ionicons name="lock-closed" size={12} color={colors.textTertiary} />
+            ) : null}
           </View>
-        ) : messages.length === 0 ? (
-          <ScrollView
-            contentContainerStyle={styles.messageList}
-            showsVerticalScrollIndicator={false}
-          >
-            <EmptyState
-              icon="chatbubbles-outline"
-              title="No messages yet"
-              subtitle="Start the conversation in this room."
-            />
-          </ScrollView>
-        ) : (
-          <ScrollView
-            ref={scrollRef}
-            contentContainerStyle={styles.messageList}
-            showsVerticalScrollIndicator={false}
-            onContentSizeChange={() =>
-              scrollRef.current?.scrollToEnd({ animated: true })
-            }
-          >
-            {messages.map((message) => (
-              <MessageBubble key={message.id} message={message} />
-            ))}
-          </ScrollView>
-        )}
-
-        {statusMessage ? (
-          <View style={styles.statusContainer}>
-            <Text style={styles.statusText}>{statusMessage}</Text>
+          <View style={styles.presence}>
+            {online > 0 ? <LiveDot color={colors.success} size={6} /> : null}
+            <Text style={[styles.presenceText, { color: colors.textSecondary }]}>
+              {online > 0 ? `${online} online` : "No one else here yet"}
+            </Text>
           </View>
-        ) : null}
+        </View>
+        <IconButton icon="share-outline" variant="plain" accessibilityLabel="Share room code" onPress={handleShare} />
+      </View>
 
-        <ChatInput
-          value={draft}
-          onChangeText={setDraft}
-          onSend={handleSend}
-          onAttach={handleAttach}
+      {/* Status banner */}
+      {statusMessage ? (
+        <Animated.View
+          entering={FadeInUp}
+          exiting={FadeOutUp}
+          style={[styles.banner, { backgroundColor: colors.text, top: insets.top + 64 }]}
+          accessibilityLiveRegion="polite"
+        >
+          <Ionicons name="information-circle" size={18} color={colors.background} />
+          <Text style={[styles.bannerText, { color: colors.background }]}>{statusMessage}</Text>
+        </Animated.View>
+      ) : null}
+
+      {/* Messages */}
+      {loadingMessages ? (
+        <View style={styles.centered}>
+          <ActivityIndicator color={colors.accent} />
+        </View>
+      ) : messages.length === 0 ? (
+        <View style={styles.centered}>
+          <EmptyState
+            icon="chatbubbles-outline"
+            title="Say hello 👋"
+            subtitle={`You're the first one here. Kick off the conversation in ${room.name}.`}
+          />
+        </View>
+      ) : (
+        <FlatList
+          inverted
+          data={listData}
+          keyExtractor={(item) => item.message.id}
+          renderItem={({ item }) => (
+            <View>
+              {item.dayLabel ? (
+                <View style={styles.dayRow}>
+                  <Text style={[styles.dayText, { color: colors.textTertiary, backgroundColor: colors.surfaceMuted }]}>
+                    {item.dayLabel}
+                  </Text>
+                </View>
+              ) : null}
+              <MessageBubble
+                message={item.message}
+                isFirstInGroup={item.isFirstInGroup}
+                isLastInGroup={item.isLastInGroup}
+                animate={!initialIdsRef.current.has(item.message.id)}
+                onImagePress={openViewer}
+              />
+            </View>
+          )}
+          contentContainerStyle={styles.messages}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         />
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+      )}
+
+      <ChatInput
+        value={draft}
+        onChangeText={setDraft}
+        onSend={handleSend}
+        onAttach={handleAttach}
+        uploading={uploading}
+      />
+
+      {/* Full-screen image viewer */}
+      <Modal
+        visible={!!viewerUri}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setViewerUri(null)}
+        statusBarTranslucent
+      >
+        <View style={styles.viewer}>
+          {viewerUri ? (
+            <Animated.View entering={FadeIn} style={styles.viewerImageWrap}>
+              <Image source={{ uri: viewerUri }} style={styles.viewerImage} contentFit="contain" />
+            </Animated.View>
+          ) : null}
+          <View style={[styles.viewerClose, { top: insets.top + Spacing.sm }]}>
+            <Pressable
+              onPress={() => setViewerUri(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Close photo"
+              hitSlop={12}
+              style={styles.viewerCloseButton}
+            >
+              <Ionicons name="close" size={24} color="#FFFFFF" />
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: "#070B1D",
   },
-  flex: {
-    flex: 1,
-  },
-  headerWrapper: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-  },
-  messageList: {
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 10,
-  },
-  missingContainer: {
+  centered: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
-    gap: 14,
   },
-  missingTitle: {
-    color: "#fff",
-    fontSize: 24,
-    fontWeight: "800",
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.xs,
+    paddingBottom: Spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  missingSubtitle: {
-    color: "#94A3B8",
-    fontSize: 16,
-    textAlign: "center",
-    lineHeight: 22,
+  roomTile: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  backButton: {
-    marginTop: 20,
-    paddingVertical: 14,
-    paddingHorizontal: 28,
-    borderRadius: 18,
-    backgroundColor: "#6C5CE7",
+  headerText: {
+    flex: 1,
+    gap: 2,
   },
-  backLabel: {
-    color: "#fff",
+  headerTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  headerTitle: {
+    ...Type.body,
     fontWeight: "700",
+    flexShrink: 1,
   },
-  loadingContainer: {
+  presence: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  presenceText: {
+    ...Type.caption,
+    fontSize: 12,
+  },
+  banner: {
+    position: "absolute",
+    zIndex: 10,
+    left: Spacing.md,
+    right: Spacing.md,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.sm,
+    borderRadius: Radius.md,
+  },
+  bannerText: {
+    ...Type.caption,
+    fontWeight: "700",
     flex: 1,
+  },
+  messages: {
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.md,
+  },
+  dayRow: {
+    alignItems: "center",
+    marginVertical: Spacing.md,
+  },
+  dayText: {
+    ...Type.caption,
+    fontSize: 12,
+    fontWeight: "700",
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+    overflow: "hidden",
+  },
+  viewer: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.94)",
+  },
+  viewerImageWrap: {
+    flex: 1,
+  },
+  viewerImage: {
+    flex: 1,
+  },
+  viewerClose: {
+    position: "absolute",
+    right: Spacing.md,
+  },
+  viewerCloseButton: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.pill,
+    backgroundColor: "rgba(255,255,255,0.16)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  statusContainer: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-  },
-  statusText: {
-    color: "#FBCFE8",
-    fontSize: 13,
-    textAlign: "center",
   },
 });

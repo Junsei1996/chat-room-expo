@@ -1,217 +1,183 @@
-import { useAuth } from "@/context/auth-context";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { Alert, Platform, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeInDown } from "react-native-reanimated";
 
-const settings = [
-  {
-    title: "Notifications",
-    icon: "notifications-outline",
-    route: "/notifications",
-  },
-  { title: "Theme", icon: "color-palette-outline", route: "/theme" },
-  { title: "Privacy", icon: "shield-checkmark-outline", route: "/privacy" },
-  { title: "Help", icon: "help-circle-outline", route: "/help" },
-];
+import { Avatar } from "@/components/ui/Avatar";
+import { Screen } from "@/components/ui/Screen";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { SettingsGroup, SettingsRow } from "@/components/ui/SettingsRow";
+import { Radius, Spacing, Type, shadow } from "@/constants/theme";
+import { useAuth } from "@/context/auth-context";
+import { useChatData } from "@/context/chat-context";
+import { useTheme, type ThemePreference } from "@/context/theme-context";
 
 export default function ProfileScreen() {
   const router = useRouter();
-  const { user, loading, logout } = useAuth();
+  const { colors, preference, setPreference } = useTheme();
+  const { user, logout } = useAuth();
+  const { rooms } = useChatData();
 
-  useEffect(() => {
-    if (!loading && !user) {
-      router.replace("/login");
-    }
-  }, [loading, user, router]);
-
-  if (loading || !user) {
+  if (!user) {
     return null;
   }
 
-  const initials = user.name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+  const liveCount = rooms.filter((room) => room.online > 0).length;
+  const peopleOnline = rooms.reduce((total, room) => total + room.online, 0);
+
+  const confirmLogout = () => {
+    if (Platform.OS === "web") {
+      logout();
+      return;
+    }
+    Alert.alert("Sign out?", "You'll need to sign in again to see your rooms.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Sign out", style: "destructive", onPress: () => logout() },
+    ]);
+  };
 
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView contentContainerStyle={styles.container}>
-        <View style={styles.profileCard}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{initials}</Text>
-          </View>
-          <View style={styles.profileDetails}>
-            <Text style={styles.name}>{user.name}</Text>
-            <Text style={styles.username}>{user.email}</Text>
-            <Text style={styles.bio} numberOfLines={3}>
-              Secure chat with real rooms, image uploads, and live Socket.IO
-              messaging.
-            </Text>
-          </View>
+    <Screen>
+      <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
+        Profile
+      </Text>
+
+      <Animated.View
+        entering={FadeInDown.duration(400)}
+        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }, shadow(colors, 1)]}
+      >
+        <Avatar name={user.name} seed={user.id} size={72} tone="solid" />
+        <View style={styles.identity}>
+          <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
+            {user.name}
+          </Text>
+          <Text style={[styles.email, { color: colors.textSecondary }]} numberOfLines={1}>
+            {user.email}
+          </Text>
         </View>
+      </Animated.View>
 
-        <View style={styles.statsRow}>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>Live</Text>
-            <Text style={styles.statLabel}>Chat rooms</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statValue}>Online</Text>
-            <Text style={styles.statLabel}>Presence ready</Text>
-          </View>
-        </View>
-
-        <View style={styles.settingsCard}>
-          <Text style={styles.sectionTitle}>Settings</Text>
-          {settings.map((item) => (
-            <Pressable
-              key={item.title}
-              style={styles.settingItem}
-              onPress={() => router.push(item.route as any)}
-              android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-            >
-              <View style={styles.settingIcon}>
-                <Ionicons name={item.icon as any} size={20} color="#6C5CE7" />
-              </View>
-              <Text style={styles.settingTitle}>{item.title}</Text>
-              <Ionicons name="chevron-forward" size={20} color="#A6B0C3" />
-            </Pressable>
-          ))}
-
-          <Pressable
-            style={styles.logoutButton}
-            onPress={logout}
-            android_ripple={{ color: "rgba(255,255,255,0.08)" }}
+      <Animated.View entering={FadeInDown.delay(80).duration(400)} style={styles.stats}>
+        {[
+          { value: rooms.length, label: "Rooms" },
+          { value: liveCount, label: "Live now" },
+          { value: peopleOnline, label: "People online" },
+        ].map((stat) => (
+          <View
+            key={stat.label}
+            style={[styles.stat, { backgroundColor: colors.surface, borderColor: colors.border }]}
+            accessible
+            accessibilityLabel={`${stat.value} ${stat.label}`}
           >
-            <Text style={styles.logoutLabel}>Sign out</Text>
-          </Pressable>
+            <Text style={[styles.statValue, { color: colors.text }]}>{stat.value}</Text>
+            <Text style={[styles.statLabel, { color: colors.textTertiary }]}>{stat.label}</Text>
+          </View>
+        ))}
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(160).duration(400)} style={styles.groups}>
+        <View style={styles.appearance}>
+          <Text style={[styles.groupTitle, { color: colors.textTertiary }]}>APPEARANCE</Text>
+          <SegmentedControl<ThemePreference>
+            value={preference}
+            onChange={setPreference}
+            options={[
+              { value: "system", label: "Auto", icon: "phone-portrait-outline" },
+              { value: "light", label: "Light", icon: "sunny-outline" },
+              { value: "dark", label: "Dark", icon: "moon-outline" },
+            ]}
+          />
         </View>
-      </ScrollView>
-    </SafeAreaView>
+
+        <SettingsGroup title="Settings">
+          <SettingsRow
+            title="Notifications"
+            icon="notifications-outline"
+            iconColor="#F59E0B"
+            onPress={() => router.push("/notifications")}
+          />
+          <SettingsRow
+            title="Theme"
+            icon="color-palette-outline"
+            iconColor="#8B5CF6"
+            onPress={() => router.push("/theme")}
+          />
+          <SettingsRow
+            title="Privacy"
+            icon="shield-checkmark-outline"
+            iconColor="#10B981"
+            onPress={() => router.push("/privacy")}
+          />
+          <SettingsRow
+            title="Help"
+            icon="help-buoy-outline"
+            iconColor="#3B82F6"
+            onPress={() => router.push("/help")}
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup>
+          <SettingsRow title="Sign out" icon="log-out-outline" destructive onPress={confirmLogout} last />
+        </SettingsGroup>
+      </Animated.View>
+    </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  page: {
-    flex: 1,
-    backgroundColor: "#070B1D",
+  title: {
+    ...Type.display,
+    marginBottom: Spacing.lg,
   },
-  container: {
-    padding: 20,
-    gap: 20,
-  },
-  profileCard: {
-    backgroundColor: "#11172F",
-    borderRadius: 28,
-    padding: 20,
+  card: {
     flexDirection: "row",
-    gap: 18,
     alignItems: "center",
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    borderRadius: Radius.xl,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
   },
-  avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: 26,
-    backgroundColor: "#312E81",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  avatarText: {
-    color: "#fff",
-    fontSize: 26,
-    fontWeight: "800",
-  },
-  profileDetails: {
+  identity: {
     flex: 1,
-    gap: 6,
+    gap: 2,
   },
   name: {
-    color: "#fff",
-    fontSize: 22,
-    fontWeight: "800",
+    ...Type.title,
   },
-  username: {
-    color: "#94A3B8",
+  email: {
+    ...Type.caption,
     fontSize: 14,
   },
-  bio: {
-    color: "#CBD5E1",
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  statsRow: {
+  stats: {
     flexDirection: "row",
-    gap: 16,
+    gap: Spacing.xs,
+    marginTop: Spacing.sm,
   },
-  statCard: {
+  stat: {
     flex: 1,
-    backgroundColor: "#0E1733",
-    borderRadius: 24,
-    padding: 20,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.06)",
+    gap: 2,
   },
   statValue: {
-    color: "#fff",
-    fontSize: 24,
-    fontWeight: "800",
+    ...Type.title,
+    fontVariant: ["tabular-nums"],
   },
   statLabel: {
-    color: "#94A3B8",
-    marginTop: 8,
-    fontSize: 13,
+    ...Type.caption,
   },
-  settingsCard: {
-    backgroundColor: "#11172E",
-    borderRadius: 28,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    gap: 12,
+  groups: {
+    gap: Spacing.lg,
+    marginTop: Spacing.xl,
   },
-  sectionTitle: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "800",
-    marginBottom: 10,
+  appearance: {
+    gap: Spacing.xs,
   },
-  settingItem: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 14,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255,255,255,0.06)",
-  },
-  settingIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
-    backgroundColor: "#151C35",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  settingTitle: {
-    flex: 1,
-    color: "#E2E8F0",
-    fontSize: 15,
+  groupTitle: {
+    ...Type.caption,
     fontWeight: "700",
-  },
-  logoutButton: {
-    marginTop: 18,
-    paddingVertical: 16,
-    borderRadius: 18,
-    backgroundColor: "#6C5CE7",
-    alignItems: "center",
-  },
-  logoutLabel: {
-    color: "#fff",
-    fontWeight: "700",
+    letterSpacing: 0.6,
+    paddingHorizontal: Spacing.xxs,
   },
 });

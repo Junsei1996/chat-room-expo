@@ -1,12 +1,21 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ActivityIndicator, Keyboard, Platform, StyleSheet, TextInput, View } from "react-native";
+import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+
+import { IconButton } from "@/components/ui/IconButton";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { Radius, Spacing, Type } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
 
 type ChatInputProps = {
   value: string;
   onChangeText: (value: string) => void;
   onSend: () => void;
   onAttach?: () => void;
+  uploading?: boolean;
+  disabled?: boolean;
 };
 
 export function ChatInput({
@@ -14,40 +23,85 @@ export function ChatInput({
   onChangeText,
   onSend,
   onAttach,
+  uploading = false,
+  disabled = false,
 }: ChatInputProps) {
-  const canSend = value.trim().length > 0;
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const canSend = value.trim().length > 0 && !disabled;
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+    const show = Keyboard.addListener(showEvent, () => setKeyboardOpen(true));
+    const hide = Keyboard.addListener(hideEvent, () => setKeyboardOpen(false));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+
+  const sendStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: withSpring(canSend ? 1 : 0.85, { damping: 14, stiffness: 260 }) },
+      { rotate: withSpring(canSend ? "0deg" : "-30deg", { damping: 14 }) },
+    ],
+  }));
 
   return (
-    <View style={[styles.container, { paddingBottom: 16 + insets.bottom }]}> 
-      <View style={styles.inputCard}>
-        <Pressable
-          style={styles.attachButton}
-          onPress={onAttach}
-          android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-        >
-          <Ionicons name="image-outline" size={20} color="#A5B4FC" />
-        </Pressable>
+    <View
+      style={[
+        styles.container,
+        {
+          paddingBottom: (keyboardOpen ? Spacing.xs : Math.max(insets.bottom, Spacing.xs)) + Spacing.xs,
+          backgroundColor: colors.background,
+          borderTopColor: colors.border,
+        },
+      ]}
+    >
+      {onAttach ? (
+        uploading ? (
+          <View style={[styles.uploading, { backgroundColor: colors.surface }]}>
+            <ActivityIndicator size="small" color={colors.accent} />
+          </View>
+        ) : (
+          <IconButton
+            icon="image-outline"
+            accessibilityLabel="Attach a photo"
+            onPress={onAttach}
+            disabled={disabled}
+          />
+        )
+      ) : null}
+
+      <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <TextInput
-          placeholder="Write a message..."
-          placeholderTextColor="#94A3B8"
-          style={styles.input}
+          placeholder="Message"
+          placeholderTextColor={colors.textTertiary}
+          selectionColor={colors.accent}
+          style={[styles.input, { color: colors.text }]}
           value={value}
           onChangeText={onChangeText}
           multiline
+          maxLength={2000}
+          editable={!disabled}
+          accessibilityLabel="Message"
         />
       </View>
-      <Pressable
-        style={[
-          styles.sendButton,
-          canSend ? styles.sendButtonActive : styles.sendButtonDisabled,
-        ]}
-        onPress={onSend}
-        disabled={!canSend}
-        android_ripple={{ color: "rgba(255,255,255,0.08)" }}
-      >
-        <Ionicons name="send" size={20} color="#fff" />
-      </Pressable>
+
+      <Animated.View style={sendStyle}>
+        <PressableScale
+          onPress={onSend}
+          disabled={!canSend}
+          haptic="medium"
+          scaleTo={0.88}
+          accessibilityLabel="Send message"
+          style={[styles.send, { backgroundColor: colors.accent }]}
+        >
+          <Ionicons name="arrow-up" size={22} color={colors.onAccent} />
+        </PressableScale>
+      </Animated.View>
     </View>
   );
 }
@@ -55,49 +109,38 @@ export function ChatInput({
 const styles = StyleSheet.create({
   container: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "#10121B",
+    alignItems: "flex-end",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.sm,
+    paddingTop: Spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
-  inputCard: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#171A2A",
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 12,
-  },
-  attachButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
+  uploading: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.pill,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(108, 92, 231, 0.12)",
+  },
+  field: {
+    flex: 1,
+    minHeight: 44,
+    maxHeight: 132,
+    borderRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: Spacing.md,
+    justifyContent: "center",
   },
   input: {
-    flex: 1,
-    minHeight: 36,
-    color: "#fff",
-    fontSize: 15,
-    maxHeight: 80,
+    ...Type.body,
+    paddingTop: 11,
+    paddingBottom: 11,
   },
-  sendButton: {
-    width: 50,
-    height: 50,
-    borderRadius: 16,
+  send: {
+    width: 44,
+    height: 44,
+    borderRadius: Radius.pill,
     alignItems: "center",
     justifyContent: "center",
-  },
-  sendButtonActive: {
-    backgroundColor: "#6C5CE7",
-  },
-  sendButtonDisabled: {
-    backgroundColor: "rgba(255,255,255,0.08)",
   },
 });

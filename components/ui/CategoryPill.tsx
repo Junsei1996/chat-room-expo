@@ -1,58 +1,61 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text } from "react-native";
+import { StyleSheet, Text } from "react-native";
+
+import { PressableScale } from "@/components/ui/PressableScale";
+import { CategoryStyles, Radius, Spacing, withAlpha } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
+import type { RoomCategory } from "@/data/mock-chat";
 
 type CategoryPillProps = {
   label: string;
-  selected?: boolean;
+  selected: boolean;
   onPress: () => void;
 };
 
-export function CategoryPill({
-  label,
-  selected = false,
-  onPress,
-}: CategoryPillProps) {
+export function CategoryPill({ label, selected, onPress }: CategoryPillProps) {
+  const { colors } = useTheme();
+  const category = CategoryStyles[label as RoomCategory];
+  const tint = category?.color ?? colors.accent;
+
   return (
-    <Pressable
+    <PressableScale
       onPress={onPress}
-      style={[styles.button, selected && styles.selected]}
-      android_ripple={{ color: "rgba(255,255,255,0.08)" }}
+      haptic="selection"
+      accessibilityRole="tab"
+      accessibilityState={{ selected }}
+      style={[
+        styles.pill,
+        selected
+          ? { backgroundColor: colors.text, borderColor: colors.text }
+          : { backgroundColor: colors.surface, borderColor: colors.border },
+      ]}
     >
-      <Ionicons
-        name="pricetag"
-        size={12}
-        color={selected ? "#fff" : "#8D98A6"}
-      />
-      <Text style={[styles.label, selected && styles.labelSelected]}>
+      {category ? (
+        <Ionicons
+          name={category.icon}
+          size={14}
+          color={selected ? colors.background : withAlpha(tint, 0.9)}
+        />
+      ) : null}
+      <Text style={[styles.label, { color: selected ? colors.background : colors.text }]}>
         {label}
       </Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
 const styles = StyleSheet.create({
-  button: {
+  pill: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 24,
+    height: 40,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.pill,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(255,255,255,0.05)",
-  },
-  selected: {
-    backgroundColor: "#6C5CE7",
-    borderColor: "#6C5CE7",
   },
   label: {
-    color: "#8D98A6",
-    fontSize: 13,
-    fontWeight: "600",
-    textTransform: "capitalize",
-  },
-  labelSelected: {
-    color: "#fff",
+    fontSize: 14,
+    fontWeight: "700",
   },
 });

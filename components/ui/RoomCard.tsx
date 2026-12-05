@@ -1,127 +1,130 @@
-import { Room } from "@/data/mock-chat";
 import { Ionicons } from "@expo/vector-icons";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { memo } from "react";
+import { StyleSheet, Text, View } from "react-native";
+
+import { LiveDot } from "@/components/ui/LiveDot";
+import { PressableScale } from "@/components/ui/PressableScale";
+import { CategoryStyles, Radius, Spacing, Type, shadow, withAlpha } from "@/constants/theme";
+import { useTheme } from "@/context/theme-context";
+import type { Room } from "@/services/api";
 
 type RoomCardProps = {
   room: Room;
-  onPress: () => void;
+  onPress: (room: Room) => void;
 };
 
-export function RoomCard({ room, onPress }: RoomCardProps) {
+export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps) {
+  const { colors } = useTheme();
+  const category = CategoryStyles[room.category] ?? CategoryStyles.Random;
+
   return (
-    <View style={styles.card}>
+    <PressableScale
+      onPress={() => onPress(room)}
+      scaleTo={0.98}
+      accessibilityLabel={`${room.name}, ${room.category} room, ${room.online} online`}
+      accessibilityHint="Opens the chat room"
+      style={[
+        styles.card,
+        { backgroundColor: colors.surface, borderColor: colors.border },
+        shadow(colors, 1),
+      ]}
+    >
       <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>{room.name}</Text>
-          <Text style={styles.description} numberOfLines={2}>
-            {room.description}
+        <View style={[styles.tile, { backgroundColor: withAlpha(category.color, 0.14) }]}>
+          <Ionicons name={category.icon} size={22} color={category.color} />
+        </View>
+        <View style={styles.titleBlock}>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+              {room.name}
+            </Text>
+            {room.privacy === "Private" ? (
+              <Ionicons name="lock-closed" size={14} color={colors.textTertiary} />
+            ) : null}
+          </View>
+          <Text style={[styles.meta, { color: colors.textTertiary }]} numberOfLines={1}>
+            {room.category} · {room.lastActive || "Quiet"}
           </Text>
         </View>
-        <View style={styles.badgeContainer}>
-          <Text style={styles.badgeLabel}>{room.category}</Text>
-        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
       </View>
 
-      <View style={styles.statsRow}>
-        <View style={styles.statItem}>
-          <Ionicons name="people" size={16} color="#A5B4FC" />
-          <Text style={styles.statText}>{room.online} online</Text>
-        </View>
-        <View style={styles.statItem}>
-          <Ionicons name="chatbubble-ellipses" size={16} color="#A5B4FC" />
-          <Text style={styles.statText}>{room.members} members</Text>
-        </View>
-      </View>
-
-      <Text style={styles.lastMessage} numberOfLines={1}>
-        {room.lastMessage}
-      </Text>
-
-      <Pressable
-        style={styles.actionButton}
-        onPress={onPress}
-        android_ripple={{ color: "rgba(255,255,255,0.1)" }}
-      >
-        <Text style={styles.actionText}>
-          {room.privacy === "Private" ? "Request Access" : "Join"}{" "}
+      {room.lastMessage ? (
+        <Text style={[styles.preview, { color: colors.textSecondary }]} numberOfLines={2}>
+          {room.lastMessage}
         </Text>
-        <Ionicons name="chevron-forward" size={18} color="#fff" />
-      </Pressable>
-    </View>
+      ) : null}
+
+      <View style={styles.footer}>
+        <View style={[styles.chip, { backgroundColor: colors.successSoft }]}>
+          {room.online > 0 ? <LiveDot color={colors.success} /> : null}
+          <Text style={[styles.chipText, { color: colors.success }]}>{room.online} online</Text>
+        </View>
+        <View style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}>
+          <Ionicons name="people" size={13} color={colors.textSecondary} />
+          <Text style={[styles.chipText, { color: colors.textSecondary }]}>{room.members}</Text>
+        </View>
+      </View>
+    </PressableScale>
   );
-}
+});
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 24,
-    backgroundColor: "#1E2032",
-    padding: 18,
-    marginBottom: 16,
+    padding: Spacing.md,
+    borderRadius: Radius.lg,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
-    shadowColor: "#000",
-    shadowOpacity: 0.08,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 12 },
+    gap: Spacing.sm,
   },
   header: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-    alignItems: "flex-start",
-    marginBottom: 14,
+    alignItems: "center",
+    gap: Spacing.sm,
   },
-  title: {
-    color: "#fff",
-    fontSize: 18,
-    fontWeight: "800",
+  tile: {
+    width: 48,
+    height: 48,
+    borderRadius: Radius.md,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  description: {
-    color: "#9CA3AF",
-    marginTop: 6,
-    lineHeight: 20,
+  titleBlock: {
+    flex: 1,
+    gap: 2,
   },
-  badgeContainer: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: "#312E81",
-  },
-  badgeLabel: {
-    color: "#D8D4FE",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  statsRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    gap: 12,
-    marginBottom: 12,
-  },
-  statItem: {
+  titleRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
-  statText: {
-    color: "#CBD5E1",
-    fontSize: 13,
+  title: {
+    ...Type.body,
+    fontWeight: "700",
+    flexShrink: 1,
   },
-  lastMessage: {
-    color: "#B8C0CC",
-    marginBottom: 18,
+  meta: {
+    ...Type.caption,
   },
-  actionButton: {
+  preview: {
+    ...Type.caption,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  footer: {
+    flexDirection: "row",
+    gap: Spacing.xs,
+  },
+  chip: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    paddingVertical: 14,
-    borderRadius: 18,
-    backgroundColor: "#4F46E5",
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: Radius.pill,
   },
-  actionText: {
-    color: "#fff",
+  chipText: {
+    fontSize: 12,
     fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
 });

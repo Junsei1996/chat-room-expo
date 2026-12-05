@@ -1,57 +1,81 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Tabs } from "expo-router";
+import { Redirect, Tabs } from "expo-router";
+import { Platform, StyleSheet, type ColorValue } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Colors } from "@/constants/theme";
-import { useColorScheme } from "@/hooks/use-color-scheme";
+import { triggerHaptic } from "@/components/ui/PressableScale";
+import { useAuth } from "@/context/auth-context";
+import { useTheme } from "@/context/theme-context";
+
+type IconName = keyof typeof Ionicons.glyphMap;
+
+function tabIcon(active: IconName, inactive: IconName) {
+  // eslint-disable-next-line react/display-name
+  return ({ color, focused }: { color: ColorValue; focused: boolean }) => (
+    <Ionicons name={focused ? active : inactive} size={24} color={color} />
+  );
+}
 
 export default function TabLayout() {
-  const colorScheme = useColorScheme();
-  const theme = Colors[colorScheme ?? "light"];
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { user, loading } = useAuth();
+
+  if (!loading && !user) {
+    return <Redirect href="/login" />;
+  }
 
   return (
     <Tabs
+      screenListeners={{
+        tabPress: () => triggerHaptic("selection"),
+      }}
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: theme.tint,
-        tabBarInactiveTintColor: theme.icon,
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.tabIconDefault,
+        tabBarLabelStyle: styles.label,
         tabBarStyle: {
-          backgroundColor: colorScheme === "dark" ? "#070B1D" : "#fff",
-          borderTopColor: "rgba(255,255,255,0.08)",
-          height: 72 + insets.bottom,
-          paddingBottom: 8 + insets.bottom,
-          paddingTop: 8,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          height: 60 + insets.bottom,
+          paddingTop: 6,
+          paddingBottom: Platform.OS === "android" ? 8 + insets.bottom : insets.bottom,
+          elevation: 0,
         },
+        sceneStyle: { backgroundColor: colors.background },
+        animation: "shift",
       }}
     >
       <Tabs.Screen
         name="rooms"
         options={{
           title: "Rooms",
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="chatbubble-ellipses" size={24} color={color} />
-          ),
+          tabBarIcon: tabIcon("chatbubbles", "chatbubbles-outline"),
         }}
       />
       <Tabs.Screen
         name="create"
         options={{
           title: "Create",
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="add-circle" size={24} color={color} />
-          ),
+          tabBarIcon: tabIcon("add-circle", "add-circle-outline"),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => (
-            <Ionicons name="person-circle" size={24} color={color} />
-          ),
+          tabBarIcon: tabIcon("person-circle", "person-circle-outline"),
         }}
       />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  label: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+});
