@@ -262,10 +262,10 @@ export default function CreateRoomScreen() {
           <View style={styles.levels}>
             {ROOM_LEVELS.map((item) => (
               <FilterPill
-                key={item.value}
-                label={levelText(t, item.value)}
-                selected={level === item.value}
-                onPress={() => setLevel(item.value)}
+                key={item}
+                label={levelText(t, item)}
+                selected={level === item}
+                onPress={() => setLevel(item)}
               />
             ))}
           </View>

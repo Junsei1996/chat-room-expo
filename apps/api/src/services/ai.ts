@@ -1,3 +1,4 @@
+import { AI_CATEGORIES, type AiCategory } from "@chatflow/shared";
 import { AI_TIMEOUT_MS, GEMINI_API_KEY, GEMINI_MODEL } from "../config";
 
 /**
@@ -5,18 +6,7 @@ import { AI_TIMEOUT_MS, GEMINI_API_KEY, GEMINI_MODEL } from "../config";
  * so swapping Gemini for another provider only touches this file.
  */
 
-export const AI_CATEGORIES = [
-  "CONTACT_INFO",
-  "HARASSMENT",
-  "HATE",
-  "SEXUAL",
-  "VIOLENCE",
-  "SCAM",
-  "CHILD_SAFETY",
-  "OTHER",
-] as const;
-
-export type AiCategory = (typeof AI_CATEGORIES)[number];
+export { AI_CATEGORIES, type AiCategory };
 
 export type AiVerdict = {
   allowed: boolean;

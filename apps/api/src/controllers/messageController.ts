@@ -1,11 +1,11 @@
-import { Prisma, type FlagReason } from "@prisma/client";
+import { FLAG_REASONS } from "@chatflow/shared";
+import { Prisma } from "@prisma/client";
 import { Request, Response } from "express";
 import { MODERATION } from "../config";
 import { prisma } from "../prisma";
 import { canAccessRoom } from "../services/access";
 import { getIo } from "../socket";
 
-const FLAG_REASONS: FlagReason[] = ["SPAM", "HARASSMENT", "SEXUAL", "HATE", "CONTACT_INFO", "SCAM", "OTHER"];
 const HOUR_MS = 60 * 60 * 1000;
 
 // Recent report times per user, for the report rate limit.
@@ -57,7 +57,7 @@ export async function flagMessage(req: Request, res: Response) {
   const reason = req.body?.reason;
   const note = typeof req.body?.note === "string" ? req.body.note.trim().slice(0, 300) || null : null;
 
-  if (!FLAG_REASONS.includes(reason)) {
+  if (!(FLAG_REASONS as readonly string[]).includes(reason)) {
     return res.status(400).json({ error: "Choose a reason", code: "INVALID_REASON" });
   }
 

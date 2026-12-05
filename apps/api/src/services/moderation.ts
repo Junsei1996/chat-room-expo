@@ -1,8 +1,8 @@
 import { MODERATION } from "../config";
-import { getAiProvider, type AiCategory, type ModerationContext } from "./ai";
+import type { BlockCategory } from "@chatflow/shared";
+import { getAiProvider, type ModerationContext } from "./ai";
 
-/** Why a message was blocked. AI categories plus rule-only ones. */
-export type BlockCategory = AiCategory | "NEW_ACCOUNT_LINK" | "NEW_ACCOUNT_IMAGE";
+export type { BlockCategory };
 
 export type ModerationResult =
   | { allowed: true }

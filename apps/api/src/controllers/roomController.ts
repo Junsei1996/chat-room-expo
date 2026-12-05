@@ -1,4 +1,5 @@
-import type { Prisma, RoomLevel } from "@prisma/client";
+import { isRoomLevel } from "@chatflow/shared";
+import type { Prisma } from "@prisma/client";
 import { randomInt } from "crypto";
 import { Request, Response } from "express";
 import { isLanguageCode, languagesMatching } from "../languages";
@@ -7,11 +8,7 @@ import { canAccessRoom, canPost, ensureMembership } from "../services/access";
 import { REPLY_TO_INCLUDE, serializeMessage } from "../services/messages";
 
 const PRIVACY_VALUES = ["Public", "Private"] as const;
-const LEVELS: RoomLevel[] = ["BEGINNER", "INTERMEDIATE", "ADVANCED", "MIXED"];
 
-function isLevel(value: unknown): value is RoomLevel {
-  return typeof value === "string" && (LEVELS as string[]).includes(value);
-}
 // No 0/O or 1/I/L, so codes are easy to read out and type.
 const CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_LENGTH = 8;
@@ -82,7 +79,7 @@ export async function getRooms(req: Request, res: Response) {
 
   if (isLanguageCode(base)) and.push({ baseLanguage: base });
   if (isLanguageCode(target)) and.push({ targetLanguage: target });
-  if (isLevel(level)) and.push({ level });
+  if (isRoomLevel(level)) and.push({ level });
 
   const rooms = await prisma.room.findMany({
     where: { AND: and },
@@ -183,7 +180,7 @@ export async function createRoom(req: Request, res: Response) {
   if (baseLanguage === targetLanguage) {
     return res.status(400).json({ error: "The room's two languages must be different", code: "SAME_ROOM_LANGUAGES" });
   }
-  if (!isLevel(level)) {
+  if (!isRoomLevel(level)) {
     return res.status(400).json({ error: "Choose a level for the room", code: "INVALID_LEVEL" });
   }
   if (name.length > 60 || description.length > 300) {

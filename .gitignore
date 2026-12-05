@@ -47,3 +47,6 @@ apps/mobile/android/
 
 # user-uploaded images
 apps/api/uploads/
+
+# compiled shared package (built on install)
+packages/shared/dist/

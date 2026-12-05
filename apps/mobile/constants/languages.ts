@@ -1,60 +1,9 @@
+import { LANGUAGES, type Language } from "@chatflow/shared";
 import { I18nManager, type TextStyle } from "react-native";
 
-/**
- * Supported languages. Keep codes and English names in sync with backend/src/languages.ts.
- */
-
-export type LanguageCode =
-  | "en" | "es" | "fr" | "de" | "it" | "pt" | "nl" | "ru" | "uk" | "pl" | "tr" | "el" | "sv"
-  | "ar" | "fa" | "ur" | "hi" | "bn" | "pa" | "ta" | "he"
-  | "zh" | "yue" | "ja" | "ko" | "vi" | "th" | "id" | "ms" | "fil"
-  | "sw" | "am" | "ha";
-
-export type Language = {
-  code: LanguageCode;
-  /** English name; matches backend/src/languages.ts and is always searchable. */
-  name: string;
-  /** Name in the language itself. */
-  nativeName: string;
-  /** Written right to left. */
-  rtl?: boolean;
-};
-
-export const LANGUAGES: Language[] = [
-  { code: "en", name: "English", nativeName: "English" },
-  { code: "es", name: "Spanish", nativeName: "Español" },
-  { code: "fr", name: "French", nativeName: "Français" },
-  { code: "de", name: "German", nativeName: "Deutsch" },
-  { code: "it", name: "Italian", nativeName: "Italiano" },
-  { code: "pt", name: "Portuguese", nativeName: "Português" },
-  { code: "nl", name: "Dutch", nativeName: "Nederlands" },
-  { code: "ru", name: "Russian", nativeName: "Русский" },
-  { code: "uk", name: "Ukrainian", nativeName: "Українська" },
-  { code: "pl", name: "Polish", nativeName: "Polski" },
-  { code: "tr", name: "Turkish", nativeName: "Türkçe" },
-  { code: "el", name: "Greek", nativeName: "Ελληνικά" },
-  { code: "sv", name: "Swedish", nativeName: "Svenska" },
-  { code: "ar", name: "Arabic", nativeName: "العربية", rtl: true },
-  { code: "fa", name: "Farsi", nativeName: "فارسی", rtl: true },
-  { code: "ur", name: "Urdu", nativeName: "اردو", rtl: true },
-  { code: "hi", name: "Hindi", nativeName: "हिन्दी" },
-  { code: "bn", name: "Bengali", nativeName: "বাংলা" },
-  { code: "pa", name: "Punjabi", nativeName: "ਪੰਜਾਬੀ · پنجابی" },
-  { code: "ta", name: "Tamil", nativeName: "தமிழ்" },
-  { code: "he", name: "Hebrew", nativeName: "עברית", rtl: true },
-  { code: "zh", name: "Chinese (Mandarin)", nativeName: "中文 · 普通话" },
-  { code: "yue", name: "Cantonese", nativeName: "粵語" },
-  { code: "ja", name: "Japanese", nativeName: "日本語" },
-  { code: "ko", name: "Korean", nativeName: "한국어" },
-  { code: "vi", name: "Vietnamese", nativeName: "Tiếng Việt" },
-  { code: "th", name: "Thai", nativeName: "ไทย" },
-  { code: "id", name: "Indonesian", nativeName: "Bahasa Indonesia" },
-  { code: "ms", name: "Malay", nativeName: "Bahasa Melayu" },
-  { code: "fil", name: "Filipino", nativeName: "Filipino" },
-  { code: "sw", name: "Swahili", nativeName: "Kiswahili" },
-  { code: "am", name: "Amharic", nativeName: "አማርኛ" },
-  { code: "ha", name: "Hausa", nativeName: "Hausa" },
-];
+// The language list and room levels live in @chatflow/shared; this file adds app-side helpers.
+export { LANGUAGES, ROOM_LEVELS } from "@chatflow/shared";
+export type { Language, LanguageCode, RoomLevel } from "@chatflow/shared";
 
 const byCode = new Map<string, Language>(LANGUAGES.map((language) => [language.code, language]));
 
@@ -73,15 +22,6 @@ export function matchesLanguage(language: Language, query: string) {
   );
 }
 
-export type RoomLevel = "BEGINNER" | "INTERMEDIATE" | "ADVANCED" | "MIXED";
-
-/** Room levels in display order. Labels come from the `levels.*` translations. */
-export const ROOM_LEVELS: { value: RoomLevel }[] = [
-  { value: "BEGINNER" },
-  { value: "INTERMEDIATE" },
-  { value: "ADVANCED" },
-  { value: "MIXED" },
-];
 
 const RTL_CHAR = /[֐-ࣿיִ-﷿ﹰ-﻿]/;
 

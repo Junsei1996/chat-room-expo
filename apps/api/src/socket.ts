@@ -1,3 +1,4 @@
+import type { ErrorCode } from "@chatflow/shared";
 import fs from "fs";
 import type http from "http";
 import path from "path";
@@ -21,7 +22,7 @@ import { recordStrike, type Standing } from "./services/strikes";
 type SendResult =
   | { status: "sent"; message: ReturnType<typeof serializeMessage> }
   | { status: "blocked"; message: ReturnType<typeof serializeMessage>; standing: Standing; strikeAdded: boolean }
-  | { status: "rejected"; code: string; until?: Date | null };
+  | { status: "rejected"; code: ErrorCode; until?: Date | null };
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",

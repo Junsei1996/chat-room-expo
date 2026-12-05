@@ -1,3 +1,4 @@
+import { FLAG_REASONS } from "@chatflow/shared";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +16,7 @@ import { useTheme } from "@/context/theme-context";
 import { apiErrorMessage } from "@/i18n/helpers";
 import type { FlagReason, Message } from "@/services/api";
 
-const REASONS: FlagReason[] = ["SPAM", "HARASSMENT", "SEXUAL", "HATE", "CONTACT_INFO", "SCAM", "OTHER"];
+const REASONS = FLAG_REASONS;
 
 type MessageActionSheetProps = {
   /** The long-pressed message; the sheet is open while this is set. */

@@ -10,7 +10,8 @@
     "api": "npm run dev -w @chatflow/api",
     "lint": "npm run lint -w @chatflow/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "postinstall": "npm run build -w @chatflow/shared"
   },
   "overrides": {
     "react": "19.2.3",
