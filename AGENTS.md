@@ -15,5 +15,5 @@ Help contributors make changes to this Expo Router app in a consistent and compa
 
 ## Notes
 
-- The workspace is a single Expo app, not a monorepo.
-- The primary focus is mobile app UI and navigation within the Expo managed workflow.
+- This is an npm workspaces monorepo: `apps/mobile` (Expo app), `apps/api` (backend), `apps/admin` (admin panel) and `packages/shared` (shared types and constants). `CLAUDE.md` has the full layout and conventions.
+- Put code that more than one app needs in `packages/shared` instead of copying it.

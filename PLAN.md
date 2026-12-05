@@ -282,6 +282,13 @@ The order is deliberate. Security fixes come first, moderation comes before grow
   - `Ad`: add ads.
   - Settings take up to 30 s to apply; apps pick them up on the next launch or foreground.
 
+### Monorepo (done 2026-12-06, branch `feature/create-monorepo`)
+
+- [x] npm workspaces: `apps/mobile`, `apps/api` (was `backend/`), `apps/admin`, `packages/shared`. Files moved with `git mv`, so history is kept. One root lockfile, and React pinned to 19.2.3 in root `overrides`.
+- [x] `@chatflow/shared` holds the language list, room levels, moderation categories, report reasons, error codes, REST shapes and socket events, so the hand-maintained copies between app and backend are gone.
+- [x] `apps/admin` scaffold: Vite 8 + React 19.2.3 + TypeScript 6, typed fetch client, placeholder home showing api status and live settings.
+- [ ] Follow-ups: type the api's Socket.IO server with the shared events (needs Date to string handling); move the api to TypeScript 6 once its CommonJS/`node` resolution settings are updated; `expo-doctor` reports Expo patch updates and an SDK 57 Hermes fix (these predate the move).
+
 ### Phase 5: Admin panel
 
 A separate web app, plus `/api/admin/*` routes protected by a `requireAdmin` middleware.
@@ -324,7 +331,7 @@ Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma
 
 ## 6. Open questions
 
-- **Admin panel stack:** a separate web project (for example `admin/` with Vite + React) or Expo Router web inside this repo? A separate project is cleaner, but it's a new project with its own dependencies.
+- ~~Admin panel stack~~: decided. Vite + React + TypeScript in `apps/admin`, part of the monorepo.
 - ~~Launch languages~~: decided. Pairs are open and the list is in §3.4.
 - **Strike numbers:** confirm the thresholds and the 90-day expiry.
 - **New dependencies:** Gemini is called with plain `fetch` (no SDK), and the rate limits are in-memory (no package). Still open: a Nastaliq font, and `expo-updates` for an in-app restart after switching to or from an RTL language.

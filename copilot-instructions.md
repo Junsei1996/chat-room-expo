@@ -2,8 +2,7 @@
 
 ## Project Overview
 
-This repository is an Expo React Native app built with TypeScript and Expo Router.
-The app uses React 19, React Native 0.81, Expo SDK 54, and Expo Router file-based routing.
+This repository is an npm workspaces monorepo. The Expo React Native app lives in `apps/mobile` (React 19.2, React Native 0.85, Expo SDK 56, Expo Router), the backend in `apps/api`, the admin panel in `apps/admin`, and shared types in `packages/shared`. See `CLAUDE.md` for the current layout and conventions; paths below are relative to `apps/mobile`.
 
 ## Key Files and Folders
 
