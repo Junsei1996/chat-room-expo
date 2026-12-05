@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Platform, Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { triggerHaptic } from "@/components/ui/PressableScale";
+import { directionalIcon } from "@/i18n/helpers";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
 
@@ -93,7 +94,7 @@ export function SettingsRow({
             <View style={[styles.radio, { borderColor: colors.borderStrong }]} />
           )
         ) : destructive ? null : (
-          <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+          <Ionicons name={directionalIcon("chevron-forward")} size={18} color={colors.textTertiary} />
         )}
       </View>
     </Pressable>

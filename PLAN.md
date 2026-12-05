@@ -23,6 +23,9 @@ What sets it apart:
 | Topic | Decision |
 |---|---|
 | Room model | Every room has a **base language**, a **target language** and a **level**. |
+| Language pairs | **Open:** users create rooms for any pair, but both languages come from a fixed, curated list (no free text, so filtering and search stay clean). The list starts with about 35 major languages and grows over time. |
+| Launch market | **International** from day one. |
+| App interface | **Translated** into the user's language (see Phase 1b). |
 | Direct messages | None, ever. Group rooms only. |
 | Age | **18+ only at launch.** No rooms for minors. Supporting minors needs real age verification and comes much later, if at all. |
 | AI provider | **Google Gemini API** to start, behind a provider-agnostic backend module so we can switch later. |
@@ -71,6 +74,30 @@ What sets it apart:
 - **Timing:** ad sales need an audience to show, but AI costs start with the first message. A **premium tier** (for example, free users get a daily quota of translations and corrections) keeps AI costs in line with revenue.
 
 ---
+
+### 3.4 Open language pairs and the international launch
+
+- Users may create a room for **any pair** from the supported list. We can't predict which pairs people want (Farsi→German, Tagalog→Japanese), and a fixed set of pairs would turn away the users an international launch is meant to reach.
+- **Languages come from a list, not free text.** Typed languages turn into "Spanish", "spanish", "Español" and "Spansih", and filtering breaks. Each language has an ISO code, an English name, a native name and a right-to-left flag.
+- **No flags for languages.** A language isn't a country (which flag is Arabic? Spanish? English?). Rooms show language names and codes.
+- **Starting list (33):**
+
+| Region | Languages |
+|---|---|
+| Europe | English, Spanish, French, German, Italian, Portuguese, Dutch, Russian, Ukrainian, Polish, Turkish, Greek, Swedish |
+| Middle East / South Asia | Arabic, Farsi, Urdu, Hindi, Bengali, Punjabi, Tamil, Hebrew |
+| East / Southeast Asia | Chinese (Mandarin), Cantonese, Japanese, Korean, Vietnamese, Thai, Indonesian, Malay, Filipino |
+| Africa | Swahili, Amharic, Hausa |
+
+  Right-to-left: Arabic, Farsi, Urdu, Hebrew.
+
+- **Users spread across too many rooms.** With thousands of possible pairs, most rooms will be empty early on. Mitigations:
+  - Show users rooms that match their languages first ("For you").
+  - Sort by activity.
+  - Show similar existing rooms while someone creates a new one.
+  - Later, the AI host (Phase 6).
+- **AI quality varies by language.** Moderation and correction will be strong for Spanish or French and weaker for Amharic or Hausa. Test the less-common languages before marketing them.
+- **Privacy law.** An international launch means GDPR and similar laws. Apple also requires in-app account deletion for any app with sign-up. We need **account deletion and data export** before App Store submission (see Phase 5b).
 
 ## 4. Feature specifications
 
@@ -174,80 +201,86 @@ type Ad = {
 
 The order is deliberate. Security fixes come first, moderation comes before growth, and AI learning features come after safety is in place. Each phase ends with `npx tsc --noEmit`, `npm run lint` and `cd backend && npm run build`.
 
-### Phase 0: Hardening (before anything else)
+### Phase 0: Hardening (done 2026-12-06, except rotating secrets)
 
-Problems found in the current code:
+- [x] Removed the `JWT_SECRET || "secret"` fallback. `backend/src/config.ts` now refuses to start if the secret is missing, is the placeholder, or is shorter than 32 characters.
+- [ ] **You:** rotate `JWT_SECRET` and the database password. The old `backend/.env` is still in git history.
+- [x] `join-room` only admits users to public rooms or private rooms they're members of. Joining a private room goes through `POST /api/rooms/join` with its code, rate-limited to 10 attempts a minute.
+- [x] All `/api/rooms` routes and `/api/upload` need a token. Private rooms and their messages return 404 to non-members, and room lists show public rooms plus your own private ones.
+- [x] Room codes are 8 random characters from `crypto` (no 0/O/1/I/L), no longer the name plus 4 digits.
+- [x] `send-message` checks room membership, trims text, caps it at 2,000 characters and only accepts image URLs this server uploaded.
+- [x] Uploads: images only, random UUID filenames (the client's filename is ignored), and one `backend/uploads/` folder. Before this, files were saved to `src/uploads` but served from `uploads`.
+- [x] `User.role` (`USER | ADMIN`) and `User.status` (`ACTIVE | MUTED | SUSPENDED | BANNED`) plus `statusUntil`. Enforced on login, every API request, socket connect and every message. A mute or suspension ends automatically after `statusUntil`.
+- [x] Async route errors go to a JSON error handler and no longer crash the server, and online counts now drop when someone disconnects.
 
-- [ ] `backend/src/socket.ts` falls back to `JWT_SECRET || "secret"`. **Remove the fallback** and fail at startup if the secret is missing. Check the HTTP auth middleware for the same fallback.
-- [ ] `backend/.env` is being removed from git (staged deletion), but it is still in git history. **Rotate `JWT_SECRET` and the database password.**
-- [ ] `join-room` adds the user as a member of **any** room ID, which bypasses private rooms. Check access on the server (public room, or a valid invite code for a private room).
-- [ ] `send-message` doesn't check that the sender is a member of the room. Add that check, plus a message length limit.
-- [ ] Add `User.role` (`USER | ADMIN`) and `User.status` (`ACTIVE | MUTED | SUSPENDED | BANNED`), and enforce status on login, on socket connect and on send.
+### Phase 1: Language rooms (done 2026-12-06)
 
-### Phase 1: Language rooms
+- [x] `Room` has `baseLanguage`, `targetLanguage` (codes from the shared list) and `level` (`BEGINNER | INTERMEDIATE | ADVANCED | MIXED`). `category` is gone. Pairs are open; both languages must be supported and different.
+- [x] `User` has `ageConfirmedAt`, `nativeLanguages` and `learningLanguages` (up to 5 each, no overlap). The API is `GET /api/me` and `PUT /api/me/languages`, and login and register return the languages.
+- [x] Signup requires an 18+ confirmation, which the server enforces.
+- [x] Language onboarding (`app/languages.tsx`) after signup, suggesting the device language. It also serves as the "edit your languages" screen from Profile.
+- [x] Rooms tab: **For you** (base in my native languages and target in my learning languages), **All**, and a pill for each learning language. Search also matches language names ("japan" finds Japanese rooms).
+- [x] Create room: language pickers with a swap button, a level choice, and **"rooms like this already exist"** suggestions for the chosen pair.
+- [x] Room cards, live cards and the chat header show a language-code badge and "Urdu → Spanish · Beginner". No flags.
+- [x] RTL: message bubbles and the chat input align right for Urdu, Arabic, Farsi and Hebrew text, detected per message.
+- [ ] Later: a Nastaliq font for Urdu (needs approval as a new asset), a per-language level in the user profile, a level filter on the Rooms tab, and `EXCHANGE` / `SPONSORED` room types (with Phase 4).
+- Known issue, not part of this phase: `Room.online` and `Room.lastActive` are stored values that never update (presence is in memory), so "Live now" on the Rooms tab is always empty. Fix this when presence is reworked.
 
-Backend (`prisma/schema.prisma`):
+### Phase 1b: App interface translation (done 2026-12-06)
 
-- `Room`: replace `category` with `baseLanguage`, `targetLanguage` (ISO 639-1 codes such as `ur`, `es`) and `level` (`BEGINNER | INTERMEDIATE | ADVANCED`, optionally CEFR later). Add `type` (`STANDARD | EXCHANGE | SPONSORED`).
-- `User`: add `birthDate` (or `ageConfirmedAt`), `nativeLanguages` and `learningLanguages`, the latter with a level for each, stored as JSON or a `UserLanguage` table.
-- Room list endpoint: filter by `baseLanguage`, `targetLanguage` and `level`.
+- [x] `i18next` + `react-i18next` + `expo-localization`. All interface strings are in `i18n/locales/{en,es,ar,ur}.json` (358 keys each, checked for matching keys and placeholders).
+- [x] **The Spanish, Arabic and Urdu files are machine-quality drafts.** Have native speakers review them before launch.
+- [x] The interface language defaults to the device language (the first supported one) and can be changed in Profile → App language. The choice is saved on the device.
+- [x] RTL layout: Arabic and Urdu set `I18nManager.forceRTL`. React Native applies that only after a restart, so the app asks the user to reopen it. Back/forward arrows and chevrons flip, and bubble tails use start/end corners. `app.json` lists the locales for iOS.
+- [x] Server errors carry a stable `code` (`EMAIL_EXISTS`, `ROOM_NOT_FOUND`, ...), and the app shows them through `errors.*`.
+- [x] Language names and levels are translated. The language picker searches English, native and translated names.
+- [ ] To add a language: copy `en.json`, translate it, and add it to `UI_LANGUAGES` in `i18n/index.ts` and to `supportedLocales` in `app.json`. Candidates: French, Hindi, Farsi, Turkish.
+- [ ] Not done: in-app restart (would need `expo-updates`), and plural forms (strings avoid count-dependent grammar for now).
 
-App:
+### Phase 2: Message status and AI moderation (done 2026-12-06)
 
-- `data/mock-chat.ts` / `services/api.ts`: replace `RoomCategory` with language and level types, plus a shared `LANGUAGES` list (code, English name, native name, RTL flag).
-- Register: add the 18+ confirmation, then a **language onboarding** step ("I speak…", "I'm learning…", level).
-- Create room: pickers for base language, target language and level, replacing the category selection.
-- Rooms tab: filtered by the user's languages by default, with filters for language pair and level. `RoomCard` and `CategoryPill` show the pair ("🇵🇰 Urdu → 🇪🇸 Spanish · Beginner").
-- **Right-to-left support:** detect the text direction of each message (Urdu, Arabic, Persian) in `MessageBubble` and `ChatInput` and set `writingDirection` / `textAlign`. Consider a Nastaliq font for Urdu (needs approval as a new asset).
+- [x] Schema: `Message.status` (`SENT | BLOCKED | HIDDEN`), `clientId`, `moderationCategory`, `moderationReason`. New `Strike` and `ReviewRequest` models.
+- [x] `send-message` has an **ack**: `{ status: "sent" | "blocked" | "rejected" }`. The app shows messages immediately as *sending*, confirms them by `clientId`, and marks them *failed* after 10 s without an answer (tap for Retry or Delete).
+- [x] Sent messages show a check (tap for the exact time). Blocked messages show a dashed bubble and a block icon; tapping opens the reason, the strike count and **Request review**. Blocked messages are stored but only their sender ever sees them.
+- [x] Moderation (`backend/src/services/moderation.ts`):
+  - Rules run first: emails, phone numbers (Urdu and Arabic digits too), messaging links, and a platform name plus a handle or "add me". New accounts (under 3 days) can't post links or photos, which blocks without a strike.
+  - Then AI (`services/ai.ts`): Gemini via the Interactions API, model `gemini-3.5-flash-lite` (override with `GEMINI_MODEL`), JSON verdict with category and severity, 5 s timeout.
+  - "Low" severity is let through. If the AI fails, the message is allowed (the rules already ran).
+  - **No `GEMINI_API_KEY` means rules only.** The AI path is written against the docs but untested until a key is added.
+- [x] Strikes (`services/strikes.ts`): 3 = muted 24 h, 4 = suspended 7 days, 5 = suspended until an admin reviews. A severe violation suspends immediately. Strikes expire after 90 days and never lower a status. Values are in `MODERATION` in `config.ts`.
+- [x] `account-status` socket event reaches all of a user's devices. Muting disables the input with a banner; suspension or ban signs the user out with an explanation, and so does any API call returning those codes.
+- [x] `POST /api/messages/:id/review` (own blocked messages, once) and `GET /api/me/standing`. New **Account standing** screen in Profile.
+- [x] Per-user message rate limit (10 per 10 s).
+- [ ] Admin side of reviews (approve: revoke the strike and restore the message) comes with Phase 5. Until then, use Prisma Studio.
+- [ ] `message-hidden` event moves to Phase 3, where flags first hide messages.
 
-### Phase 2: Message status and AI moderation
+### Phase 3: Reply, report and block (done 2026-12-06)
 
-Backend:
+- [x] **Long-press menu** on any message: a native sheet with **Reply**, **Report** and **Block {name}**. Your own messages offer Reply only. Screen readers get it as an accessibility action. `zeego` native menus would need approval, so this uses a native `Modal`. Copying works through native text selection; a Copy button would need `expo-clipboard`.
+- [x] **Replies:** `Message.replyToId` (same room, delivered messages only; anything else is sent without the quote). Messages carry a `replyTo` preview (`{ id, userId, userName, content, type }`, or `{ id, unavailable: true }` once the original is blocked or hidden). Bubbles show a quote; tapping it scrolls to the original and highlights it. A reply bar above the input has a cancel button.
+- [x] **Reports:** `Flag` model, `POST /api/messages/:id/flag` with a reason (spam, harassment, sexual, hate, contact info, scam, other) and an optional note. One report per person per message, 10 reports an hour, and you can't report your own.
+  - **3 reports from different people hide the message** (`HIDDEN`) and broadcast `message-hidden`. It disappears for everyone else, and its sender sees it marked hidden with an explanation (no strike).
+  - [ ] Moderators uphold or dismiss reports in the admin panel (Phase 5); false reports can count against the reporter there.
+- [x] **Blocking:** `UserBlock` model, `POST/DELETE /api/users/:id/block`, `GET /api/me/blocks`. The blocked person's messages disappear from history and live chat for the blocker only, and they aren't told. Profile → Blocked people lists them with Unblock.
+- [x] 48 new strings in all four languages, and the `message-hidden` socket event from Phase 2's list.
 
-- `Message`: add `status` (`SENT | BLOCKED | HIDDEN`), `moderationCategory`, `moderationReason`, `clientId`.
-- New `Strike` model (`userId`, `messageId`, `weight`, `expiresAt`, `revokedAt`) and `ReviewRequest` model (`messageId`, `userId`, `status`, `adminNote`, `resolvedAt`).
-- `backend/src/services/ai.ts`: provider-agnostic interface with a Gemini implementation. **Needs approval: a new dependency (the Google GenAI SDK) and `GEMINI_API_KEY` in `backend/.env`.**
-- `backend/src/services/moderation.ts`: rule checks (contact info, links for new accounts), then an AI check, returning `{ allowed, category, reason, severity }`.
-- `send-message` handler: validate → moderate → save → ack the sender → broadcast if allowed. On a block, save it as `BLOCKED`, add a strike, apply the escalation rules and ack `blocked`.
-- `POST /api/messages/:id/review`: request a review of a blocked message.
-- `GET /api/me/standing`: strikes and status.
+### Phase 4: Metadata API and ads (done 2026-12-06)
 
-Socket events (update `services/socket.ts` and `backend/src/socket.ts` together):
-
-- `send-message`: add `clientId` and `replyToId?` to the payload and add the ack callback.
-- New server → client `account-status` event (`{ status, until?, reason? }`) to mute or disconnect a user right away.
-- New server → client `message-hidden` event (`{ roomId, messageId }`) for flag thresholds and admin removals.
-
-App:
-
-- `chat-context.tsx`: optimistic messages, ack handling, a timeout that marks a message `failed`, and retry.
-- `MessageBubble`: status icon and tap behavior as described in §4.1. The blocked-message dialog has a Request review button.
-- `ChatInput`: disabled with an explanation while muted or suspended.
-- Profile: an **Account standing** row.
-
-### Phase 3: Reply and flag
-
-- `Message.replyToId` (self-relation). Message payloads include a `replyTo` preview (`id`, sender name, text snippet).
-- New `Flag` model (`messageId`, `reporterId`, `reason`, `note`, `status`), unique on (`messageId`, `reporterId`).
-- `POST /api/messages/:id/flag`: rate-limited, and auto-hides the message at 3 or more distinct flags.
-- App: a long-press action sheet on `MessageBubble`, a reply preview bar in `ChatInput`, quoted replies in bubbles, and a flag dialog with reason options.
-- Block/mute a user from their profile sheet, which hides their messages for you only.
-
-### Phase 4: Metadata API and ad display
-
-Backend:
-
-- `AppConfig` (a single-row JSON config) and `Ad` models, plus `AdEvent` (`adId`, `type`, `userId?`, `createdAt`) or daily counters.
-- `GET /api/meta` builds `AppMetadata` from config and active ads within their date range.
-- `POST /api/ads/:id/impression` and `/click`.
-
-App:
-
-- `context/meta-context.tsx` (`MetaProvider`, `useAppMeta()`): fetch on launch and on foreground, with an AsyncStorage cache.
-- Force-update and maintenance screens.
-- `AdBanner` component (`expo-image`, "Sponsored" label, opens `clickUrl`) placed on the rooms list and room info screens.
-- `AdDialog` at launch, respecting the frequency cap.
-- Launch with `showAds: false` and `ads: []`.
+- [x] **`GET /api/meta`** (public, `no-store`): `minSupportedVersion`, `updateUrl` (ios/android), `maintenance`, `features` (`imageMessages`, `aiTranslate`, `aiCorrect`, `aiExplain`), `moderation` (read from `MODERATION`), `showAds`, `ads`.
+  - Settings live in one `AppConfig` row as JSON. Missing or wrongly typed keys fall back to defaults in `backend/src/services/meta.ts` (ads off, no maintenance, version `1.0.0`). Cached for 30 s on the server.
+  - **Launch state: no config row means `showAds: false` and `ads: []`.**
+- [x] **Ads:** `Ad` model with placement `ROOMS_BANNER` or `LAUNCH_DIALOG`, advertiser, title, body, image, CTA, click URL, target languages, start and end dates, priority, daily cap and an `active` switch. Only active ads inside their dates with **https** image and link URLs are served, highest priority first.
+- [x] **Tracking:** `POST /api/ads/:id/impression` and `/click` save `AdEvent`s (user id when signed in). Repeats from the same viewer are ignored for 30 min (impressions) or 5 s (clicks). The app also counts each banner once per session.
+- [x] **App** (`context/meta-context.tsx`): fetch at launch and when returning to the foreground after 15 min, cached in AsyncStorage, falling back to the cache or the defaults offline. `useAds(placement, languages)` filters by date and the user's languages.
+  - **Rooms tab banner** (`AdBanner`): labeled "Sponsored · Advertiser", opens in an in-app browser, hidden while searching.
+  - **Launch dialog** (`LaunchAdDialog`): once per launch at most, respecting `maxImpressionsPerDayPerUser` per device per day, mounted with the tabs so it never interrupts a chat.
+  - **`MetaGate`**: maintenance screen (with retry) and update-required screen (store link if `updateUrl` is set) replace the app when needed.
+  - `features.imageMessages: false` hides the photo button in chat.
+- [x] The room-info banner placement was dropped, since there's no room-info screen yet. Add it with that screen.
+- **Until the admin panel exists**, manage this in Prisma Studio (`cd backend && npx prisma studio`):
+  - `AppConfig`: add a row with id `1` and data like `{ "showAds": true }`.
+  - `Ad`: add ads.
+  - Settings take up to 30 s to apply; apps pick them up on the next launch or foreground.
 
 ### Phase 5: Admin panel
 
@@ -262,6 +295,13 @@ A separate web app, plus `/api/admin/*` routes protected by a `requireAdmin` mid
 - Audit log of admin actions.
 
 Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma studio`).
+
+### Phase 5b: Compliance before store submission
+
+- In-app **account deletion** (Apple requirement), removing or anonymizing the user's messages.
+- **Data export** (GDPR): a download of the user's profile and messages.
+- Terms of service and privacy policy pages, linked from signup.
+- App Store / Play Store age rating 18+ and content declarations.
 
 ### Phase 6: AI learning features
 
@@ -285,7 +325,7 @@ Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma
 ## 6. Open questions
 
 - **Admin panel stack:** a separate web project (for example `admin/` with Vite + React) or Expo Router web inside this repo? A separate project is cleaner, but it's a new project with its own dependencies.
-- **Launch languages:** which language pairs to seed at launch (for example Urdu, Hindi, Arabic and English as base languages; Spanish, English, Arabic and French as targets)?
+- ~~Launch languages~~: decided. Pairs are open and the list is in §3.4.
 - **Strike numbers:** confirm the thresholds and the 90-day expiry.
-- **New dependencies to approve:** the Google GenAI SDK (backend), possibly a Nastaliq font, and a rate-limiting package for the backend.
+- **New dependencies:** Gemini is called with plain `fetch` (no SDK), and the rate limits are in-memory (no package). Still open: a Nastaliq font, and `expo-updates` for an in-app restart after switching to or from an RTL language.
 - **Privacy screen:** update `app/privacy.tsx` to say that messages are processed by an AI provider for moderation and translation.

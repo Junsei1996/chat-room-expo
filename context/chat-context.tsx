@@ -1,5 +1,5 @@
 import { useAuth } from "@/context/auth-context";
-import { createRoom, getRooms, Room, RoomCreateInput } from "@/services/api";
+import { createRoom, getRooms, Room, RoomCreateInput, type RoomFilters } from "@/services/api";
 import React, {
     createContext,
     useCallback,
@@ -12,7 +12,7 @@ import React, {
 type ChatContextValue = {
   rooms: Room[];
   loading: boolean;
-  refreshRooms: (search?: string, category?: string) => Promise<void>;
+  refreshRooms: (filters?: RoomFilters) => Promise<void>;
   addRoom: (room: RoomCreateInput) => Promise<Room>;
   findRoomById: (id: string) => Room | undefined;
 };
@@ -25,7 +25,7 @@ export function ChatDataProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(false);
 
   const refreshRooms = useCallback(
-    async (search?: string, category?: string) => {
+    async (filters?: RoomFilters) => {
       if (!token) {
         setRooms([]);
         return;
@@ -33,7 +33,7 @@ export function ChatDataProvider({ children }: { children: React.ReactNode }) {
 
       setLoading(true);
       try {
-        const data = await getRooms(search, category);
+        const data = await getRooms(filters);
         setRooms(data);
       } catch (error) {
         console.warn("Error loading rooms", error);

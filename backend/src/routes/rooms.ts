@@ -1,17 +1,20 @@
 import express from "express";
 import {
-    createRoom,
-    getRoomByCode,
-    getRoomById,
-    getRoomMessages,
-    getRooms,
+  createRoom,
+  getRoomById,
+  getRoomMessages,
+  getRooms,
+  joinRoomByCode,
 } from "../controllers/roomController";
+import { asyncHandler } from "../middleware/asyncHandler";
 import { authenticateToken } from "../middleware/authMiddleware";
 
 export const roomsRouter = express.Router();
 
-roomsRouter.get("/", getRooms);
-roomsRouter.get("/code/:code", getRoomByCode);
-roomsRouter.get("/:id", getRoomById);
-roomsRouter.get("/:id/messages", getRoomMessages);
-roomsRouter.post("/", authenticateToken, createRoom);
+roomsRouter.use(authenticateToken);
+
+roomsRouter.get("/", asyncHandler(getRooms));
+roomsRouter.post("/join", asyncHandler(joinRoomByCode));
+roomsRouter.get("/:id", asyncHandler(getRoomById));
+roomsRouter.get("/:id/messages", asyncHandler(getRoomMessages));
+roomsRouter.post("/", asyncHandler(createRoom));

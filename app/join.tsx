@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, {
   FadeIn,
@@ -17,12 +18,14 @@ import { Screen } from "@/components/ui/Screen";
 import { Fonts, Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
-import { getRoomByCode } from "@/services/api";
+import { apiErrorCode, apiErrorMessage } from "@/i18n/helpers";
+import { joinRoomByCode } from "@/services/api";
 
 export default function JoinRoomScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { user, loading } = useAuth();
+  const { t } = useTranslation();
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [joining, setJoining] = useState(false);
@@ -59,7 +62,7 @@ export default function JoinRoomScreen() {
   const handleJoin = async () => {
     const normalized = code.trim().toUpperCase();
     if (!normalized) {
-      setError("Enter a room code to continue.");
+      setError(t("join.enterCode"));
       triggerHaptic("error");
       return;
     }
@@ -67,12 +70,16 @@ export default function JoinRoomScreen() {
     setJoining(true);
     setError("");
     try {
-      const room = await getRoomByCode(normalized);
+      const room = await joinRoomByCode(normalized);
       triggerHaptic("success");
       router.replace(`/room/${room.id}`);
-    } catch {
+    } catch (err) {
       triggerHaptic("error");
-      setError("We couldn't find a room with that code.");
+      setError(
+        apiErrorCode(err) === "ROOM_CODE_NOT_FOUND"
+          ? t("join.notFound")
+          : apiErrorMessage(t, err, "join.error"),
+      );
     } finally {
       setJoining(false);
     }
@@ -81,7 +88,7 @@ export default function JoinRoomScreen() {
   return (
     <Screen keyboard edges={["top", "bottom"]} scroll={false} contentStyle={styles.content}>
       <View style={styles.toolbar}>
-        <IconButton icon="close" accessibilityLabel="Close" onPress={close} />
+        <IconButton icon="close" accessibilityLabel={t("common.close")} onPress={close} />
       </View>
 
       <View style={styles.body}>
@@ -89,10 +96,10 @@ export default function JoinRoomScreen() {
           <Ionicons name="keypad" size={28} color={colors.accent} />
         </View>
         <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
-          Join with a code
+          {t("join.title")}
         </Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-          Ask the room creator for its code. Codes aren&apos;t case-sensitive.
+          {t("join.subtitle")}
         </Text>
 
         <Animated.View style={[styles.codeWrap, shakeStyle]}>
@@ -113,7 +120,7 @@ export default function JoinRoomScreen() {
             onSubmitEditing={handleJoin}
             onFocus={() => setFocused(true)}
             onBlur={() => setFocused(false)}
-            accessibilityLabel="Room code"
+            accessibilityLabel={t("join.codeA11y")}
             style={[
               styles.codeInput,
               {
@@ -137,7 +144,7 @@ export default function JoinRoomScreen() {
       </View>
 
       <Button
-        label="Join room"
+        label={t("join.submit")}
         icon="arrow-forward"
         onPress={handleJoin}
         loading={joining}

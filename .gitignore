@@ -45,3 +45,6 @@ app-example
 # env files with secrets
 .env
 backend/.env
+
+# user-uploaded images
+backend/uploads/

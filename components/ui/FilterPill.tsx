@@ -2,20 +2,19 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text } from "react-native";
 
 import { PressableScale } from "@/components/ui/PressableScale";
-import { CategoryStyles, Radius, Spacing, withAlpha } from "@/constants/theme";
+import { Radius, Spacing } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
-import type { RoomCategory } from "@/data/mock-chat";
 
-type CategoryPillProps = {
+type FilterPillProps = {
   label: string;
   selected: boolean;
   onPress: () => void;
+  icon?: keyof typeof Ionicons.glyphMap;
 };
 
-export function CategoryPill({ label, selected, onPress }: CategoryPillProps) {
+/** Horizontal filter chip used above lists. */
+export function FilterPill({ label, selected, onPress, icon }: FilterPillProps) {
   const { colors } = useTheme();
-  const category = CategoryStyles[label as RoomCategory];
-  const tint = category?.color ?? colors.accent;
 
   return (
     <PressableScale
@@ -30,12 +29,8 @@ export function CategoryPill({ label, selected, onPress }: CategoryPillProps) {
           : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
     >
-      {category ? (
-        <Ionicons
-          name={category.icon}
-          size={14}
-          color={selected ? colors.background : withAlpha(tint, 0.9)}
-        />
+      {icon ? (
+        <Ionicons name={icon} size={14} color={selected ? colors.background : colors.accent} />
       ) : null}
       <Text style={[styles.label, { color: selected ? colors.background : colors.text }]}>
         {label}

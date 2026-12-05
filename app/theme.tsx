@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Header } from "@/components/ui/Header";
@@ -9,13 +10,11 @@ import { useTheme, type ThemePreference } from "@/context/theme-context";
 
 const options: {
   value: ThemePreference;
-  label: string;
-  description: string;
   icon: keyof typeof Ionicons.glyphMap;
 }[] = [
-  { value: "system", label: "Automatic", description: "Match your device", icon: "phone-portrait-outline" },
-  { value: "light", label: "Light", description: "Warm and bright", icon: "sunny-outline" },
-  { value: "dark", label: "Dark", description: "Easy on the eyes", icon: "moon-outline" },
+  { value: "system", icon: "phone-portrait-outline" },
+  { value: "light", icon: "sunny-outline" },
+  { value: "dark", icon: "moon-outline" },
 ];
 
 /** Miniature chat preview drawn in a given palette. */
@@ -40,18 +39,21 @@ function Preview({ scheme }: { scheme: "light" | "dark" | "split" }) {
 
 export default function ThemeScreen() {
   const { colors, preference, setPreference } = useTheme();
+  const { t } = useTranslation();
 
   return (
     <Screen>
       <Header
-        title="Theme"
-        subtitle="Choose how ChatFlow looks. Changes apply instantly."
+        title={t("themeScreen.title")}
+        subtitle={t("themeScreen.subtitle")}
         fallbackHref="/profile"
       />
 
       <View style={styles.list}>
         {options.map((option) => {
           const selected = option.value === preference;
+          const label = t(`themeScreen.${option.value}`);
+          const description = t(`themeScreen.${option.value}Hint`);
           return (
             <PressableScale
               key={option.value}
@@ -60,7 +62,7 @@ export default function ThemeScreen() {
               scaleTo={0.98}
               accessibilityRole="radio"
               accessibilityState={{ selected }}
-              accessibilityLabel={`${option.label}. ${option.description}`}
+              accessibilityLabel={`${label}. ${description}`}
               style={[
                 styles.card,
                 {
@@ -73,9 +75,9 @@ export default function ThemeScreen() {
               <View style={styles.cardFooter}>
                 <Ionicons name={option.icon} size={20} color={selected ? colors.accent : colors.textSecondary} />
                 <View style={styles.cardText}>
-                  <Text style={[styles.label, { color: colors.text }]}>{option.label}</Text>
+                  <Text style={[styles.label, { color: colors.text }]}>{label}</Text>
                   <Text style={[styles.description, { color: colors.textSecondary }]}>
-                    {option.description}
+                    {description}
                   </Text>
                 </View>
                 {selected ? (

@@ -1,6 +1,7 @@
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput } from "react-native";
+import { useTranslation } from "react-i18next";
 import Animated, { FadeIn } from "react-native-reanimated";
 
 import { AuthShell } from "@/components/ui/AuthShell";
@@ -10,11 +11,13 @@ import { TextField } from "@/components/ui/TextField";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
+import { apiErrorMessage } from "@/i18n/helpers";
 
 export default function LoginScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { user, loading, login } = useAuth();
+  const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -38,9 +41,7 @@ export default function LoginScreen() {
       triggerHaptic("success");
     } catch (err) {
       triggerHaptic("error");
-      setError(
-        (err as any)?.response?.data?.error || "Unable to sign in. Check your credentials.",
-      );
+      setError(apiErrorMessage(t, err, "auth.login.error"));
     } finally {
       setSubmitting(false);
     }
@@ -49,25 +50,25 @@ export default function LoginScreen() {
   return (
     <AuthShell
       eyebrow="ChatFlow"
-      title="Welcome back"
-      subtitle="Sign in to pick up your conversations where you left off."
+      title={t("auth.login.title")}
+      subtitle={t("auth.login.subtitle")}
       footer={
         <>
-          <Text style={[styles.footerText, { color: colors.textSecondary }]}>New here?</Text>
+          <Text style={[styles.footerText, { color: colors.textSecondary }]}>{t("auth.login.newHere")}</Text>
           <Pressable onPress={() => router.replace("/register")} hitSlop={12}>
-            <Text style={[styles.footerLink, { color: colors.accent }]}>Create an account</Text>
+            <Text style={[styles.footerLink, { color: colors.accent }]}>{t("auth.login.createAccount")}</Text>
           </Pressable>
         </>
       }
     >
       <TextField
-        label="Email"
+        label={t("auth.email")}
         icon="mail-outline"
         autoCapitalize="none"
         autoComplete="email"
         keyboardType="email-address"
         textContentType="emailAddress"
-        placeholder="you@example.com"
+        placeholder={t("auth.emailPlaceholder")}
         returnKeyType="next"
         value={email}
         onChangeText={setEmail}
@@ -75,12 +76,12 @@ export default function LoginScreen() {
       />
       <TextField
         ref={passwordRef}
-        label="Password"
+        label={t("auth.password")}
         icon="lock-closed-outline"
         secureTextEntry
         autoComplete="current-password"
         textContentType="password"
-        placeholder="Your password"
+        placeholder={t("auth.login.passwordPlaceholder")}
         returnKeyType="go"
         value={password}
         onChangeText={setPassword}
@@ -98,7 +99,7 @@ export default function LoginScreen() {
       ) : null}
 
       <Button
-        label="Sign in"
+        label={t("auth.login.submit")}
         icon="arrow-forward"
         onPress={handleSubmit}
         loading={submitting}

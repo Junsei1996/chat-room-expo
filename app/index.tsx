@@ -6,7 +6,7 @@ import { Radius } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
 
-/** Entry point: restores the session, then routes to the app or sign-in. */
+/** Entry point: restores the session, then routes to sign-in, language onboarding or the app. */
 export default function IndexScreen() {
   const { user, loading } = useAuth();
   const { colors } = useTheme();
@@ -22,7 +22,9 @@ export default function IndexScreen() {
     );
   }
 
-  return <Redirect href={user ? "/rooms" : "/login"} />;
+  if (!user) return <Redirect href="/login" />;
+  // New accounts pick their languages before seeing rooms.
+  return <Redirect href={user.nativeLanguages?.length ? "/rooms" : "/languages"} />;
 }
 
 const styles = StyleSheet.create({

@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter, type Href } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 
 import { IconButton } from "@/components/ui/IconButton";
@@ -29,6 +30,7 @@ export function Header({
 }: HeaderProps) {
   const router = useRouter();
   const { colors } = useTheme();
+  const { t } = useTranslation();
 
   const handleBack = () => {
     if (router.canGoBack()) {
@@ -43,14 +45,14 @@ export function Header({
       {showBack || rightIcon ? (
         <View style={styles.toolbar}>
           {showBack ? (
-            <IconButton icon="chevron-back" accessibilityLabel="Go back" onPress={handleBack} />
+            <IconButton icon="chevron-back" accessibilityLabel={t("common.goBack")} onPress={handleBack} />
           ) : (
             <View />
           )}
           {rightIcon && onRightPress ? (
             <IconButton
               icon={rightIcon}
-              accessibilityLabel={rightLabel ?? "More options"}
+              accessibilityLabel={rightLabel ?? ""}
               onPress={onRightPress}
             />
           ) : null}

@@ -7,30 +7,70 @@ generator client {
   provider = "prisma-client-js"
 }
 
+enum Role {
+  USER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  MUTED
+  SUSPENDED
+  BANNED
+}
+
 model User {
-  id        String    @id @default(cuid())
-  name      String
-  email     String    @unique
-  password  String
-  messages  Message[]
-  rooms     RoomMember[]
-  createdAt DateTime  @default(now())
+  id                String          @id @default(cuid())
+  name              String
+  email             String          @unique
+  password          String
+  role              Role            @default(USER)
+  status            UserStatus      @default(ACTIVE)
+  /// When a MUTED or SUSPENDED status lapses. Null means indefinite.
+  statusUntil       DateTime?
+  /// Set at signup when the user confirms they are 18 or older.
+  ageConfirmedAt    DateTime?
+  /// ISO 639 codes from src/languages.ts.
+  nativeLanguages   String[]        @default([])
+  learningLanguages String[]        @default([])
+  messages          Message[]
+  rooms             RoomMember[]
+  strikes           Strike[]
+  reviewRequests    ReviewRequest[]
+  flags             Flag[]
+  /// People this user has blocked (their messages are hidden for this user only).
+  blocking          UserBlock[]     @relation("blocker")
+  blockedBy         UserBlock[]     @relation("blocked")
+  createdAt         DateTime        @default(now())
+}
+
+enum RoomLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  MIXED
 }
 
 model Room {
-  id          String       @id @default(cuid())
-  name        String
-  description String
-  category    String
-  privacy     String
-  code        String       @unique
-  members     Int          @default(1)
-  online      Int          @default(0)
-  lastMessage String?
-  lastActive  String?
-  messages    Message[]
-  membersList RoomMember[]
-  createdAt   DateTime     @default(now())
+  id             String       @id @default(cuid())
+  name           String
+  description    String
+  /// Language members already speak (ISO 639 code from src/languages.ts).
+  baseLanguage   String
+  /// Language the room is learning.
+  targetLanguage String
+  level          RoomLevel    @default(MIXED)
+  privacy        String
+  code           String       @unique
+  members        Int          @default(1)
+  online         Int          @default(0)
+  lastMessage    String?
+  lastActive     String?
+  messages       Message[]
+  membersList    RoomMember[]
+  createdAt      DateTime     @default(now())
+
+  @@index([baseLanguage, targetLanguage])
 }
 
 model RoomMember {
@@ -44,13 +84,182 @@ model RoomMember {
   @@unique([userId, roomId])
 }
 
+enum MessageStatus {
+  /// Delivered to the room.
+  SENT
+  /// Stopped by moderation; only the sender sees it.
+  BLOCKED
+  /// Removed after delivery (flags or an admin).
+  HIDDEN
+}
+
+enum ReviewStatus {
+  PENDING
+  /// The block was a mistake: message restored, strike revoked.
+  APPROVED
+  /// The block stands.
+  REJECTED
+}
+
 model Message {
+  id                 String         @id @default(cuid())
+  text               String?
+  image              String?
+  status             MessageStatus  @default(SENT)
+  /// The sender's temporary id, so the app can match its optimistic copy.
+  clientId           String?
+  /// Why moderation blocked it (category from services/moderation.ts).
+  moderationCategory String?
+  /// Model or rule explanation, for moderators. Not shown to users.
+  moderationReason   String?
+  room               Room           @relation(fields: [roomId], references: [id])
+  roomId             String
+  sender             User           @relation(fields: [senderId], references: [id])
+  senderId           String
+  strike             Strike?
+  review             ReviewRequest?
+  flags              Flag[]
+  /// The message this one replies to (same room).
+  replyTo            Message?       @relation("replies", fields: [replyToId], references: [id])
+  replyToId          String?
+  replies            Message[]      @relation("replies")
+  createdAt          DateTime       @default(now())
+
+  @@index([roomId, createdAt])
+}
+
+model Strike {
+  id        String    @id @default(cuid())
+  user      User      @relation(fields: [userId], references: [id])
+  userId    String
+  message   Message?  @relation(fields: [messageId], references: [id])
+  messageId String?   @unique
+  category  String
+  weight    Int       @default(1)
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  /// Set when a review overturns the block.
+  revokedAt DateTime?
+
+  @@index([userId, expiresAt])
+}
+
+model ReviewRequest {
+  id         String       @id @default(cuid())
+  message    Message      @relation(fields: [messageId], references: [id])
+  messageId  String       @unique
+  user       User         @relation(fields: [userId], references: [id])
+  userId     String
+  status     ReviewStatus @default(PENDING)
+  adminNote  String?
+  createdAt  DateTime     @default(now())
+  resolvedAt DateTime?
+
+  @@index([status, createdAt])
+}
+
+enum FlagReason {
+  SPAM
+  HARASSMENT
+  SEXUAL
+  HATE
+  CONTACT_INFO
+  SCAM
+  OTHER
+}
+
+enum FlagStatus {
+  OPEN
+  /// A moderator agreed with the report.
+  UPHELD
+  /// A moderator found nothing wrong.
+  DISMISSED
+}
+
+/// A member's report of someone else's message.
+model Flag {
+  id         String     @id @default(cuid())
+  message    Message    @relation(fields: [messageId], references: [id])
+  messageId  String
+  reporter   User       @relation(fields: [reporterId], references: [id])
+  reporterId String
+  reason     FlagReason
+  note       String?
+  status     FlagStatus @default(OPEN)
+  createdAt  DateTime   @default(now())
+
+  @@unique([messageId, reporterId])
+  @@index([status, createdAt])
+}
+
+model UserBlock {
   id        String   @id @default(cuid())
-  text      String?
-  image     String?
-  room      Room     @relation(fields: [roomId], references: [id])
-  roomId    String
-  sender    User     @relation(fields: [senderId], references: [id])
-  senderId  String
+  blocker   User     @relation("blocker", fields: [blockerId], references: [id])
+  blockerId String
+  blocked   User     @relation("blocked", fields: [blockedId], references: [id])
+  blockedId String
   createdAt DateTime @default(now())
+
+  @@unique([blockerId, blockedId])
+}
+
+/// App-wide settings served by GET /api/meta. A single row (id 1) holding JSON;
+/// missing keys fall back to the defaults in src/services/meta.ts.
+model AppConfig {
+  id        Int      @id @default(1)
+  data      Json     @default("{}")
+  updatedAt DateTime @updatedAt
+}
+
+enum AdPlacement {
+  /// Banner near the top of the Rooms tab.
+  ROOMS_BANNER
+  /// Dialog shown at launch, capped per user per day.
+  LAUNCH_DIALOG
+}
+
+/// A directly sold ad. Shown only while `active`, between `startsAt` and `endsAt`,
+/// and only when AppConfig `showAds` is on.
+model Ad {
+  id                          String      @id @default(cuid())
+  placement                   AdPlacement
+  advertiser                  String
+  title                       String
+  body                        String?
+  /// https URL of the image.
+  imageUrl                    String
+  ctaText                     String
+  /// https URL opened when the ad is tapped.
+  clickUrl                    String
+  /// Language codes the ad targets (user's native or learning languages); empty means everyone.
+  targetLanguages             String[]    @default([])
+  startsAt                    DateTime
+  endsAt                      DateTime
+  /// Higher wins when several ads fit the same placement.
+  priority                    Int         @default(0)
+  /// Frequency cap for dialogs. Null means once per launch.
+  maxImpressionsPerDayPerUser Int?
+  active                      Boolean     @default(true)
+  events                      AdEvent[]
+  createdAt                   DateTime    @default(now())
+  updatedAt                   DateTime    @updatedAt
+
+  @@index([active, startsAt, endsAt])
+}
+
+enum AdEventType {
+  IMPRESSION
+  CLICK
+}
+
+model AdEvent {
+  id        String      @id @default(cuid())
+  ad        Ad          @relation(fields: [adId], references: [id])
+  adId      String
+  type      AdEventType
+  /// Null for signed-out viewers.
+  userId    String?
+  createdAt DateTime    @default(now())
+
+  @@index([adId, type, createdAt])
 }

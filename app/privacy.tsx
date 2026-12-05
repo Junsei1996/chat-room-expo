@@ -1,32 +1,42 @@
+import { useTranslation } from "react-i18next";
+
 import { InfoScreen } from "@/components/ui/InfoScreen";
 
 const privacyUrl = "https://www.freeprivacypolicy.com/blog/privacy-policy-template/";
 
 export default function PrivacyScreen() {
+  const { t } = useTranslation();
+
   return (
     <InfoScreen
-      title="Privacy"
-      subtitle="How ChatFlow handles your account and messages."
-      linkLabel="Read the full privacy policy"
+      title={t("privacy.title")}
+      subtitle={t("privacy.subtitle")}
+      linkLabel={t("privacy.link")}
       url={privacyUrl}
       items={[
         {
           icon: "key-outline",
           color: "#10B981",
-          title: "Secure sign-in",
-          body: "Your password is hashed on the server, and every request is authenticated with a signed token.",
+          title: t("privacy.signInTitle"),
+          body: t("privacy.signInBody"),
         },
         {
-          icon: "lock-closed-outline",
+          icon: "people-outline",
           color: "#8B5CF6",
-          title: "Private rooms",
-          body: "Private rooms are marked with a lock, and people join them with a code you share.",
+          title: t("privacy.noDmTitle"),
+          body: t("privacy.noDmBody"),
+        },
+        {
+          icon: "sparkles-outline",
+          color: "#F59E0B",
+          title: t("privacy.aiTitle"),
+          body: t("privacy.aiBody"),
         },
         {
           icon: "server-outline",
           color: "#3B82F6",
-          title: "Only what's needed",
-          body: "We store your name, email, and the messages and images you send in rooms. Nothing more.",
+          title: t("privacy.minimalTitle"),
+          body: t("privacy.minimalBody"),
         },
       ]}
     />

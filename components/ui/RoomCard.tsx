@@ -1,11 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { memo } from "react";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 
+import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LiveDot } from "@/components/ui/LiveDot";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { CategoryStyles, Radius, Spacing, Type, shadow, withAlpha } from "@/constants/theme";
+import { Radius, Spacing, Type, shadow } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
+import { directionalIcon, levelText, pairA11y, pairText } from "@/i18n/helpers";
 import type { Room } from "@/services/api";
 
 type RoomCardProps = {
@@ -15,14 +18,18 @@ type RoomCardProps = {
 
 export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps) {
   const { colors } = useTheme();
-  const category = CategoryStyles[room.category] ?? CategoryStyles.Random;
+  const { t } = useTranslation();
 
   return (
     <PressableScale
       onPress={() => onPress(room)}
       scaleTo={0.98}
-      accessibilityLabel={`${room.name}, ${room.category} room, ${room.online} online`}
-      accessibilityHint="Opens the chat room"
+      accessibilityLabel={t("roomCard.a11y", {
+        name: room.name,
+        pair: pairA11y(t, room.baseLanguage, room.targetLanguage, room.level),
+        count: room.online,
+      })}
+      accessibilityHint={t("roomCard.hint")}
       style={[
         styles.card,
         { backgroundColor: colors.surface, borderColor: colors.border },
@@ -30,9 +37,7 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
       ]}
     >
       <View style={styles.header}>
-        <View style={[styles.tile, { backgroundColor: withAlpha(category.color, 0.14) }]}>
-          <Ionicons name={category.icon} size={22} color={category.color} />
-        </View>
+        <LanguageBadge code={room.targetLanguage} />
         <View style={styles.titleBlock}>
           <View style={styles.titleRow}>
             <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
@@ -43,10 +48,10 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
             ) : null}
           </View>
           <Text style={[styles.meta, { color: colors.textTertiary }]} numberOfLines={1}>
-            {room.category} · {room.lastActive || "Quiet"}
+            {pairText(t, room.baseLanguage, room.targetLanguage)} · {levelText(t, room.level)}
           </Text>
         </View>
-        <Ionicons name="chevron-forward" size={18} color={colors.textTertiary} />
+        <Ionicons name={directionalIcon("chevron-forward")} size={18} color={colors.textTertiary} />
       </View>
 
       {room.lastMessage ? (
@@ -58,7 +63,7 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
       <View style={styles.footer}>
         <View style={[styles.chip, { backgroundColor: colors.successSoft }]}>
           {room.online > 0 ? <LiveDot color={colors.success} /> : null}
-          <Text style={[styles.chipText, { color: colors.success }]}>{room.online} online</Text>
+          <Text style={[styles.chipText, { color: colors.success }]}>{t("roomCard.online", { count: room.online })}</Text>
         </View>
         <View style={[styles.chip, { backgroundColor: colors.surfaceMuted }]}>
           <Ionicons name="people" size={13} color={colors.textSecondary} />
@@ -80,13 +85,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: Spacing.sm,
-  },
-  tile: {
-    width: 48,
-    height: 48,
-    borderRadius: Radius.md,
-    alignItems: "center",
-    justifyContent: "center",
   },
   titleBlock: {
     flex: 1,

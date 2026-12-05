@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { StyleSheet, Text, View } from "react-native";
 
 import { Header } from "@/components/ui/Header";
@@ -11,6 +12,7 @@ type SettingKey = "previews" | "mentions" | "invites" | "sounds";
 
 export default function NotificationsScreen() {
   const { colors } = useTheme();
+  const { t } = useTranslation();
   const [settings, setSettings] = useState<Record<SettingKey, boolean>>({
     previews: true,
     mentions: true,
@@ -24,24 +26,24 @@ export default function NotificationsScreen() {
   return (
     <Screen>
       <Header
-        title="Notifications"
-        subtitle="Choose what ChatFlow alerts you about."
+        title={t("notifications.title")}
+        subtitle={t("notifications.subtitle")}
         fallbackHref="/profile"
       />
 
       <View style={styles.groups}>
-        <SettingsGroup title="Messages">
+        <SettingsGroup title={t("notifications.messages")}>
           <SettingsRow
-            title="Message previews"
-            description="Show snippets in notifications"
+            title={t("notifications.previews")}
+            description={t("notifications.previewsHint")}
             icon="chatbubble-ellipses-outline"
             iconColor="#3B82F6"
             toggleValue={settings.previews}
             onToggle={set("previews")}
           />
           <SettingsRow
-            title="Mentions"
-            description="When someone mentions you"
+            title={t("notifications.mentions")}
+            description={t("notifications.mentionsHint")}
             icon="at-outline"
             iconColor="#8B5CF6"
             toggleValue={settings.mentions}
@@ -50,18 +52,18 @@ export default function NotificationsScreen() {
           />
         </SettingsGroup>
 
-        <SettingsGroup title="Rooms">
+        <SettingsGroup title={t("notifications.rooms")}>
           <SettingsRow
-            title="Room invites"
-            description="When you're invited to a room"
+            title={t("notifications.invites")}
+            description={t("notifications.invitesHint")}
             icon="mail-unread-outline"
             iconColor="#10B981"
             toggleValue={settings.invites}
             onToggle={set("invites")}
           />
           <SettingsRow
-            title="Sounds"
-            description="Play a sound for new messages"
+            title={t("notifications.sounds")}
+            description={t("notifications.soundsHint")}
             icon="volume-high-outline"
             iconColor="#F59E0B"
             toggleValue={settings.sounds}
@@ -71,8 +73,7 @@ export default function NotificationsScreen() {
         </SettingsGroup>
 
         <Text style={[styles.note, { color: colors.textTertiary }]}>
-          These preferences are saved on this screen only for now. Push notifications aren&apos;t
-          connected yet.
+          {t("notifications.note")}
         </Text>
       </View>
     </Screen>

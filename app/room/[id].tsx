@@ -3,8 +3,10 @@ import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Modal,
@@ -20,15 +22,74 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatInput } from "@/components/ui/ChatInput";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { IconButton } from "@/components/ui/IconButton";
+import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LiveDot } from "@/components/ui/LiveDot";
+import { MessageActionSheet } from "@/components/ui/MessageActionSheet";
 import { MessageBubble } from "@/components/ui/MessageBubble";
 import { triggerHaptic } from "@/components/ui/PressableScale";
-import { CategoryStyles, Radius, Spacing, Type, withAlpha } from "@/constants/theme";
+import { Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useChatData } from "@/context/chat-context";
+import { useAppMeta } from "@/context/meta-context";
 import { useTheme } from "@/context/theme-context";
-import { getRoomById, getRoomMessages, uploadImage, type Message, type Room } from "@/services/api";
-import { getSocket } from "@/services/socket";
+import {
+  apiErrorMessage,
+  formatDate,
+  formatDateTime,
+  levelText,
+  pairText,
+} from "@/i18n/helpers";
+import {
+  blockUser,
+  flagMessage,
+  getBlockedUsers,
+  getRoomById,
+  getRoomMessages,
+  getStanding,
+  requestReview,
+  uploadImage,
+  type FlagReason,
+  type Message,
+  type ReplyPreview,
+  type Room,
+  type Standing,
+} from "@/services/api";
+import { getSocket, type SendMessageResult } from "@/services/socket";
+import type { TFunction } from "i18next";
+
+/** How long to wait for the server to confirm a message before marking it failed. */
+const SEND_TIMEOUT_MS = 10_000;
+
+/** How long a message stays highlighted after jumping to it from a reply. */
+const HIGHLIGHT_MS = 1600;
+
+type ListItem = {
+  message: Message;
+  isFirstInGroup: boolean;
+  isLastInGroup: boolean;
+  dayLabel: string | null;
+};
+
+function newClientId() {
+  return `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Replaces a message matched by id or clientId (the optimistic copy), or appends it. */
+function upsertMessage(list: Message[], message: Message) {
+  const index = list.findIndex(
+    (item) => item.id === message.id || (!!message.clientId && item.clientId === message.clientId),
+  );
+  if (index === -1) return [...list, message];
+  const next = list.slice();
+  next[index] = message;
+  return next;
+}
+
+function isMutedNow(standing: Standing | null) {
+  return (
+    standing?.status === "MUTED" && (!standing.until || new Date(standing.until).getTime() > Date.now())
+  );
+}
 
 /** Messages from the same person within this window are visually grouped. */
 const GROUP_WINDOW_MS = 5 * 60 * 1000;
@@ -38,15 +99,15 @@ function sameGroup(a: Message | undefined, b: Message | undefined) {
   return Math.abs(new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()) < GROUP_WINDOW_MS;
 }
 
-function dayLabel(value: string) {
+function dayLabel(t: TFunction, value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
   const today = new Date();
   const yesterday = new Date();
   yesterday.setDate(today.getDate() - 1);
-  if (date.toDateString() === today.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+  if (date.toDateString() === today.toDateString()) return t("chat.today");
+  if (date.toDateString() === yesterday.toDateString()) return t("chat.yesterday");
+  return formatDate(date, { weekday: "short", month: "short", day: "numeric" });
 }
 
 export default function ChatRoomScreen() {
@@ -55,7 +116,9 @@ export default function ChatRoomScreen() {
   const { colors } = useTheme();
   const params = useLocalSearchParams<{ id: string }>();
   const roomId = String(params.id ?? "");
-  const { user, token, loading: authLoading } = useAuth();
+  const { user, token, loading: authLoading, signOutWithNotice } = useAuth();
+  const { t } = useTranslation();
+  const { meta } = useAppMeta();
   const { findRoomById } = useChatData();
 
   const contextRoom = findRoomById(roomId);
@@ -70,7 +133,14 @@ export default function ChatRoomScreen() {
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
   const [uploading, setUploading] = useState(false);
   const [viewerUri, setViewerUri] = useState<string | null>(null);
+  const [standing, setStanding] = useState<Standing | null>(null);
+  const [replyingTo, setReplyingTo] = useState<Message | null>(null);
+  const [sheetMessage, setSheetMessage] = useState<Message | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
+  const listRef = useRef<FlatList<ListItem>>(null);
+  /** People the user blocked; their live messages are dropped. */
+  const blockedIdsRef = useRef<Set<string>>(new Set());
   /** Ids present when history loaded; anything else arrived live and animates in. */
   const initialIdsRef = useRef<Set<string>>(new Set());
 
@@ -107,7 +177,7 @@ export default function ChatRoomScreen() {
         );
       })
       .catch(() => {
-        if (isMounted) setStatusMessage("Unable to load messages. Go back and try again.");
+        if (isMounted) setStatusMessage(t("chat.loadError"));
       })
       .finally(() => {
         if (isMounted) setLoadingMessages(false);
@@ -116,7 +186,28 @@ export default function ChatRoomScreen() {
     return () => {
       isMounted = false;
     };
-  }, [hasRoom, roomId, token, user?.id]);
+  }, [hasRoom, roomId, token, user?.id, t]);
+
+  // Whether the account is muted, so the input can say so up front.
+  useEffect(() => {
+    if (!token) return;
+    let active = true;
+    getStanding()
+      .then((data) => active && setStanding(data))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    getBlockedUsers()
+      .then((blocked) => {
+        blockedIdsRef.current = new Set(blocked.map((person) => person.id));
+      })
+      .catch(() => {});
+  }, [token]);
 
   useEffect(() => {
     if (!hasRoom || !token) return;
@@ -126,11 +217,36 @@ export default function ChatRoomScreen() {
 
     const handleNewMessage = (message: Message) => {
       if (message.roomId && message.roomId !== roomId) return;
-      setMessages((current) => {
-        if (current.some((item) => item.id === message.id)) return current;
-        return [...current, { ...message, isCurrentUser: message.userId === user?.id }];
-      });
+      if (blockedIdsRef.current.has(message.userId)) return;
+      // Our own messages replace their optimistic copy (matched by clientId).
+      setMessages((current) =>
+        upsertMessage(current, { ...message, isCurrentUser: message.userId === user?.id }),
+      );
       if (message.userId !== user?.id) triggerHaptic("light");
+    };
+
+    const handleAccountStatus = (next: Standing) => {
+      setStanding(next);
+      if (next.status === "SUSPENDED" || next.status === "BANNED") {
+        signOutWithNotice(next.status === "BANNED" ? "ACCOUNT_BANNED" : "ACCOUNT_SUSPENDED");
+      }
+    };
+
+    // Reported messages disappear for everyone except their sender, who sees them marked hidden.
+    const handleMessageHidden = (payload: { roomId: string; messageId: string }) => {
+      if (payload.roomId !== roomId) return;
+      setMessages((current) =>
+        current.flatMap((item) => {
+          if (item.id === payload.messageId) {
+            return item.isCurrentUser ? [{ ...item, status: "hidden" as const }] : [];
+          }
+          if (item.replyTo?.id === payload.messageId) {
+            return [{ ...item, replyTo: { id: payload.messageId, unavailable: true as const } }];
+          }
+          return [item];
+        }),
+      );
+      setReplyingTo((current) => (current?.id === payload.messageId ? null : current));
     };
 
     const handleRoomPresence = (payload: { roomId: string; onlineCount: number }) => {
@@ -139,14 +255,18 @@ export default function ChatRoomScreen() {
 
     socket.on("new-message", handleNewMessage);
     socket.on("room-presence", handleRoomPresence);
+    socket.on("account-status", handleAccountStatus);
+    socket.on("message-hidden", handleMessageHidden);
     socket.emit("join-room", { roomId });
 
     return () => {
       socket.off("new-message", handleNewMessage);
       socket.off("room-presence", handleRoomPresence);
+      socket.off("account-status", handleAccountStatus);
+      socket.off("message-hidden", handleMessageHidden);
       socket.emit("leave-room", { roomId });
     };
-  }, [hasRoom, roomId, token, user?.id]);
+  }, [hasRoom, roomId, token, user?.id, signOutWithNotice]);
 
   // Auto-dismiss status banners.
   useEffect(() => {
@@ -155,32 +275,237 @@ export default function ChatRoomScreen() {
     return () => clearTimeout(handle);
   }, [statusMessage]);
 
+  const markFailed = (clientId: string) =>
+    setMessages((current) =>
+      current.map((item) => (item.clientId === clientId && item.status === "sending" ? { ...item, status: "failed" } : item)),
+    );
+
+  /** Explains a blocked message and offers a review. */
+  const showBlocked = (message: Message, current: Standing | null = standing) => {
+    const category = message.moderation?.category ?? "OTHER";
+    const reviewStatus = message.moderation?.reviewStatus ?? "NONE";
+    const noStrike = category === "NEW_ACCOUNT_LINK" || category === "NEW_ACCOUNT_IMAGE";
+    const lines = [
+      t(`moderation.reasons.${category}`, { defaultValue: t("moderation.reasons.OTHER") }),
+      noStrike
+        ? t("moderation.noStrike")
+        : current
+          ? t("moderation.strike", { count: current.activeStrikes, limit: current.strikeLimit })
+          : null,
+      reviewStatus === "PENDING"
+        ? t("moderation.reviewPending")
+        : reviewStatus === "APPROVED"
+          ? t("moderation.reviewApproved")
+          : reviewStatus === "REJECTED"
+            ? t("moderation.reviewRejected")
+            : null,
+    ].filter(Boolean);
+
+    Alert.alert(t("moderation.blockedTitle"), lines.join("\n\n"), [
+      ...(reviewStatus === "NONE" && !noStrike
+        ? [{ text: t("moderation.requestReview"), onPress: () => handleRequestReview(message) }]
+        : []),
+      { text: t("common.ok"), style: "cancel" as const },
+    ]);
+  };
+
+  const handleRequestReview = async (message: Message) => {
+    try {
+      const { reviewStatus } = await requestReview(message.id);
+      setMessages((current) =>
+        current.map((item) =>
+          item.id === message.id && item.moderation
+            ? { ...item, moderation: { ...item.moderation, reviewStatus } }
+            : item,
+        ),
+      );
+      triggerHaptic("success");
+      setStatusMessage(t("moderation.reviewRequested"));
+    } catch (err) {
+      triggerHaptic("error");
+      setStatusMessage(apiErrorMessage(t, err, "moderation.reviewError"));
+    }
+  };
+
+  const handleSendResult = (clientId: string, result: SendMessageResult) => {
+    if (result.status === "sent") {
+      setMessages((current) => upsertMessage(current, { ...result.message, isCurrentUser: true }));
+      return;
+    }
+
+    if (result.status === "blocked") {
+      const blocked = { ...result.message, isCurrentUser: true };
+      setMessages((current) => upsertMessage(current, blocked));
+      setStanding(result.standing);
+      triggerHaptic("error");
+      showBlocked(blocked, result.standing);
+      return;
+    }
+
+    markFailed(clientId);
+    triggerHaptic("error");
+    if (result.code === "ACCOUNT_MUTED") {
+      setStanding((current) =>
+        current ? { ...current, status: "MUTED", until: result.until ?? null } : current,
+      );
+    }
+    setStatusMessage(t(`errors.${result.code}`, { defaultValue: t("common.genericError") }));
+  };
+
+  /** Shows the message right away, then confirms, fails or blocks it when the server answers. */
+  const sendMessage = (
+    content: { text?: string; imageUrl?: string; replyTo?: ReplyPreview },
+    retryClientId?: string,
+  ) => {
+    if (!user) return;
+    const clientId = retryClientId ?? newClientId();
+    const optimistic: Message = {
+      id: `local-${clientId}`,
+      clientId,
+      roomId,
+      userId: user.id,
+      content: content.text ?? null,
+      imageUrl: content.imageUrl ?? null,
+      type: content.imageUrl ? "image" : "text",
+      createdAt: new Date().toISOString(),
+      status: "sending",
+      replyTo: content.replyTo,
+      user: { id: user.id, name: user.name },
+      isCurrentUser: true,
+    };
+    setMessages((current) => upsertMessage(current, optimistic));
+
+    const socket = socketRef.current;
+    if (!socket?.connected) {
+      markFailed(clientId);
+      setStatusMessage(t("chat.offline"));
+      socket?.connect();
+      return;
+    }
+
+    socket
+      .timeout(SEND_TIMEOUT_MS)
+      .emit(
+        "send-message",
+        {
+          roomId,
+          clientId,
+          content: content.text,
+          imageUrl: content.imageUrl,
+          replyToId: content.replyTo?.id,
+        },
+        (err, result) => {
+          if (err) markFailed(clientId);
+          else handleSendResult(clientId, result);
+        },
+      );
+  };
+
+  /** The quote attached to the next message, from the message being replied to. */
+  const takeReplyPreview = (): ReplyPreview | undefined => {
+    if (!replyingTo) return undefined;
+    setReplyingTo(null);
+    return {
+      id: replyingTo.id,
+      userId: replyingTo.userId,
+      userName: replyingTo.user.name,
+      content: replyingTo.content ?? null,
+      type: replyingTo.type,
+    };
+  };
+
   const handleSend = () => {
     const trimmed = draft.trim();
     if (!trimmed) return;
-    if (!socketRef.current?.connected) {
-      setStatusMessage("You're offline. Reconnecting…");
-      socketRef.current?.connect();
-      return;
-    }
-    socketRef.current.emit("send-message", { roomId, type: "text", content: trimmed });
+    sendMessage({ text: trimmed, replyTo: takeReplyPreview() });
     setDraft("");
   };
 
+  const handleLongPress = useCallback((message: Message) => setSheetMessage(message), []);
+
+  const handleReply = (message: Message) => setReplyingTo(message);
+
+  const handleReport = async (message: Message, reason: FlagReason, note: string) => {
+    const { hidden } = await flagMessage(message.id, reason, note || undefined);
+    triggerHaptic("success");
+    setStatusMessage(t("report.thanks"));
+    if (hidden) setMessages((current) => current.filter((item) => item.id !== message.id));
+  };
+
+  const handleBlock = (message: Message) => {
+    const { userId, user: person } = message;
+    Alert.alert(t("block.confirmTitle", { name: person.name }), t("block.confirmBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      {
+        text: t("block.confirm"),
+        style: "destructive",
+        onPress: async () => {
+          try {
+            await blockUser(userId);
+            blockedIdsRef.current.add(userId);
+            setMessages((current) => current.filter((item) => item.userId !== userId));
+            setReplyingTo((current) => (current?.userId === userId ? null : current));
+            triggerHaptic("success");
+            setStatusMessage(t("block.done", { name: person.name }));
+          } catch (err) {
+            triggerHaptic("error");
+            setStatusMessage(apiErrorMessage(t, err, "block.error"));
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleStatusPress = useCallback(
+    (message: Message) => {
+      if (message.status === "sent") {
+        setStatusMessage(t("status.sentAt", { time: formatDateTime(message.createdAt) }));
+      } else if (message.status === "blocked") {
+        showBlocked(message);
+      } else if (message.status === "hidden") {
+        Alert.alert(t("hidden.title"), t("hidden.body"));
+      } else if (message.status === "failed") {
+        Alert.alert(t("status.failedTitle"), t("status.failedBody"), [
+          {
+            text: t("common.delete"),
+            style: "destructive",
+            onPress: () =>
+              setMessages((current) => current.filter((item) => item.clientId !== message.clientId)),
+          },
+          { text: t("common.cancel"), style: "cancel" },
+          {
+            text: t("common.retry"),
+            onPress: () =>
+              sendMessage(
+                {
+                  text: message.content ?? undefined,
+                  imageUrl: message.imageUrl ?? undefined,
+                  replyTo: message.replyTo,
+                },
+                message.clientId ?? undefined,
+              ),
+          },
+        ]);
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t, standing, roomId, user],
+  );
+
   const handleAttach = async () => {
     if (!socketRef.current) {
-      setStatusMessage("Unable to attach image. Please try again.");
+      setStatusMessage(t("chat.attachError"));
       return;
     }
 
     if (typeof ImagePicker.requestMediaLibraryPermissionsAsync !== "function") {
-      setStatusMessage("The image picker isn't available in this build.");
+      setStatusMessage(t("chat.pickerUnavailable"));
       return;
     }
 
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) {
-      setStatusMessage("Allow photo access in Settings to share images.");
+      setStatusMessage(t("chat.photoPermission"));
       return;
     }
 
@@ -193,18 +518,17 @@ export default function ChatRoomScreen() {
 
     const uri = result.assets?.[0]?.uri;
     if (!uri) {
-      setStatusMessage("Unable to read the selected image.");
+      setStatusMessage(t("chat.readImageError"));
       return;
     }
 
     setUploading(true);
     try {
       const imageUrl = await uploadImage(uri);
-      socketRef.current.emit("send-message", { roomId, type: "image", imageUrl });
-      triggerHaptic("success");
-    } catch {
+      sendMessage({ imageUrl, replyTo: takeReplyPreview() });
+    } catch (err) {
       triggerHaptic("error");
-      setStatusMessage("Image upload failed. Please try again.");
+      setStatusMessage(apiErrorMessage(t, err, "chat.uploadError"));
     } finally {
       setUploading(false);
     }
@@ -218,7 +542,7 @@ export default function ChatRoomScreen() {
   const handleShare = () => {
     if (!room) return;
     Share.share({
-      message: `Join me in "${room.name}" on ChatFlow with code ${room.code}`,
+      message: t("create.shareMessage", { name: room.name, code: room.code }),
     }).catch(() => {});
   };
 
@@ -235,13 +559,30 @@ export default function ChatRoomScreen() {
           message,
           isFirstInGroup: newDay || !sameGroup(previous, message),
           isLastInGroup: !sameGroup(message, next),
-          dayLabel: newDay ? dayLabel(message.createdAt) : null,
+          dayLabel: newDay ? dayLabel(t, message.createdAt) : null,
         };
       })
       .reverse();
-  }, [messages]);
+  }, [messages, t]);
 
   const openViewer = useCallback((uri: string) => setViewerUri(uri), []);
+
+  // Tapping a quote scrolls to the original message and highlights it briefly.
+  const handleReplyPress = useCallback(
+    (messageId: string) => {
+      const index = listData.findIndex((item) => item.message.id === messageId);
+      if (index === -1) return;
+      listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+      setHighlightedId(messageId);
+    },
+    [listData],
+  );
+
+  useEffect(() => {
+    if (!highlightedId) return;
+    const handle = setTimeout(() => setHighlightedId(null), HIGHLIGHT_MS);
+    return () => clearTimeout(handle);
+  }, [highlightedId]);
 
   if (!authLoading && !user) {
     return <Redirect href="/login" />;
@@ -253,9 +594,9 @@ export default function ChatRoomScreen() {
         {roomMissing ? (
           <EmptyState
             icon="compass-outline"
-            title="Room not found"
-            subtitle="It may have been removed, or the link is invalid."
-            actionLabel="Back to rooms"
+            title={t("chat.notFound")}
+            subtitle={t("chat.notFoundHint")}
+            actionLabel={t("chat.backToRooms")}
             onAction={() => router.replace("/rooms")}
           />
         ) : (
@@ -265,8 +606,8 @@ export default function ChatRoomScreen() {
     );
   }
 
-  const category = CategoryStyles[room.category] ?? CategoryStyles.Random;
   const online = onlineCount ?? room.online;
+  const muted = isMutedNow(standing);
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.page, { backgroundColor: colors.background }]}>
@@ -277,10 +618,8 @@ export default function ChatRoomScreen() {
           { paddingTop: insets.top + Spacing.xs, borderBottomColor: colors.border, backgroundColor: colors.background },
         ]}
       >
-        <IconButton icon="chevron-back" variant="plain" accessibilityLabel="Back" onPress={handleBack} />
-        <View style={[styles.roomTile, { backgroundColor: withAlpha(category.color, 0.14) }]}>
-          <Ionicons name={category.icon} size={18} color={category.color} />
-        </View>
+        <IconButton icon="chevron-back" variant="plain" accessibilityLabel={t("chat.back")} onPress={handleBack} />
+        <LanguageBadge code={room.targetLanguage} size={40} />
         <View style={styles.headerText}>
           <View style={styles.headerTitleRow}>
             <Text style={[styles.headerTitle, { color: colors.text }]} numberOfLines={1}>
@@ -292,12 +631,13 @@ export default function ChatRoomScreen() {
           </View>
           <View style={styles.presence}>
             {online > 0 ? <LiveDot color={colors.success} size={6} /> : null}
-            <Text style={[styles.presenceText, { color: colors.textSecondary }]}>
-              {online > 0 ? `${online} online` : "No one else here yet"}
+            <Text style={[styles.presenceText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {pairText(t, room.baseLanguage, room.targetLanguage)} · {levelText(t, room.level)} ·{" "}
+              {online > 0 ? t("chat.online", { count: online }) : t("chat.quiet")}
             </Text>
           </View>
         </View>
-        <IconButton icon="share-outline" variant="plain" accessibilityLabel="Share room code" onPress={handleShare} />
+        <IconButton icon="share-outline" variant="plain" accessibilityLabel={t("chat.share")} onPress={handleShare} />
       </View>
 
       {/* Status banner */}
@@ -322,12 +662,13 @@ export default function ChatRoomScreen() {
         <View style={styles.centered}>
           <EmptyState
             icon="chatbubbles-outline"
-            title="Say hello 👋"
-            subtitle={`You're the first one here. Kick off the conversation in ${room.name}.`}
+            title={t("chat.sayHello")}
+            subtitle={t("chat.firstHere", { name: room.name })}
           />
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           inverted
           data={listData}
           keyExtractor={(item) => item.message.id}
@@ -346,22 +687,68 @@ export default function ChatRoomScreen() {
                 isLastInGroup={item.isLastInGroup}
                 animate={!initialIdsRef.current.has(item.message.id)}
                 onImagePress={openViewer}
+                onStatusPress={handleStatusPress}
+                onLongPress={handleLongPress}
+                onReplyPress={handleReplyPress}
+                highlighted={highlightedId === item.message.id}
+                currentUserId={user?.id}
               />
             </View>
           )}
           contentContainerStyle={styles.messages}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            // The target isn't rendered yet: scroll near it, then try again.
+            listRef.current?.scrollToOffset({ offset: index * averageItemLength, animated: true });
+            setTimeout(() => {
+              listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
+            }, 250);
+          }}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         />
       )}
 
+      {muted ? (
+        <View style={[styles.mutedBar, { backgroundColor: colors.dangerSoft }]} accessibilityLiveRegion="polite">
+          <Ionicons name="volume-mute" size={16} color={colors.danger} />
+          <Text style={[styles.mutedText, { color: colors.danger }]}>
+            {standing?.until
+              ? t("chat.mutedUntil", { time: formatDateTime(standing.until) })
+              : t("chat.muted")}
+          </Text>
+        </View>
+      ) : null}
+
       <ChatInput
         value={draft}
         onChangeText={setDraft}
         onSend={handleSend}
-        onAttach={handleAttach}
+        onAttach={meta.features.imageMessages ? handleAttach : undefined}
         uploading={uploading}
+        disabled={muted}
+        disabledPlaceholder={t("chat.mutedPlaceholder")}
+        replyingTo={
+          replyingTo
+            ? {
+                userId: replyingTo.userId,
+                name: replyingTo.user.name,
+                preview: replyingTo.type === "image" ? t("reply.photo") : (replyingTo.content ?? ""),
+              }
+            : null
+        }
+        onCancelReply={() => setReplyingTo(null)}
+      />
+
+      <MessageActionSheet
+        message={sheetMessage}
+        onClose={() => setSheetMessage(null)}
+        onReply={handleReply}
+        onReport={handleReport}
+        onBlock={(message) => {
+          // Let the sheet finish closing before the confirmation alert opens.
+          setTimeout(() => handleBlock(message), 350);
+        }}
       />
 
       {/* Full-screen image viewer */}
@@ -382,7 +769,7 @@ export default function ChatRoomScreen() {
             <Pressable
               onPress={() => setViewerUri(null)}
               accessibilityRole="button"
-              accessibilityLabel="Close photo"
+              accessibilityLabel={t("chat.closePhoto")}
               hitSlop={12}
               style={styles.viewerCloseButton}
             >
@@ -411,13 +798,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.xs,
     paddingBottom: Spacing.xs,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  roomTile: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.md,
-    alignItems: "center",
-    justifyContent: "center",
   },
   headerText: {
     flex: 1,
@@ -475,6 +855,18 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: Radius.pill,
     overflow: "hidden",
+  },
+  mutedBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.xs,
+  },
+  mutedText: {
+    ...Type.caption,
+    fontWeight: "700",
+    flex: 1,
   },
   viewer: {
     flex: 1,

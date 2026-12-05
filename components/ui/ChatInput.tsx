@@ -1,12 +1,14 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Keyboard, Platform, StyleSheet, TextInput, View } from "react-native";
-import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
+import { useTranslation } from "react-i18next";
+import { ActivityIndicator, Keyboard, Platform, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated, { FadeInDown, FadeOutDown, useAnimatedStyle, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { Radius, Spacing, Type } from "@/constants/theme";
+import { textDirectionStyle } from "@/constants/languages";
+import { Radius, Spacing, Type, colorForSeed } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
 
 type ChatInputProps = {
@@ -16,6 +18,11 @@ type ChatInputProps = {
   onAttach?: () => void;
   uploading?: boolean;
   disabled?: boolean;
+  /** Replaces the placeholder while disabled (e.g. when muted). */
+  disabledPlaceholder?: string;
+  /** The message being replied to, shown above the field. */
+  replyingTo?: { userId: string; name: string; preview: string } | null;
+  onCancelReply?: () => void;
 };
 
 export function ChatInput({
@@ -25,10 +32,15 @@ export function ChatInput({
   onAttach,
   uploading = false,
   disabled = false,
+  disabledPlaceholder,
+  replyingTo,
+  onCancelReply,
 }: ChatInputProps) {
+  const { t } = useTranslation();
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const canSend = value.trim().length > 0 && !disabled;
+
   const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   useEffect(() => {
@@ -52,7 +64,7 @@ export function ChatInput({
   return (
     <View
       style={[
-        styles.container,
+        styles.wrapper,
         {
           paddingBottom: (keyboardOpen ? Spacing.xs : Math.max(insets.bottom, Spacing.xs)) + Spacing.xs,
           backgroundColor: colors.background,
@@ -60,60 +72,116 @@ export function ChatInput({
         },
       ]}
     >
-      {onAttach ? (
-        uploading ? (
-          <View style={[styles.uploading, { backgroundColor: colors.surface }]}>
-            <ActivityIndicator size="small" color={colors.accent} />
-          </View>
-        ) : (
-          <IconButton
-            icon="image-outline"
-            accessibilityLabel="Attach a photo"
-            onPress={onAttach}
-            disabled={disabled}
-          />
-        )
-      ) : null}
-
-      <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-        <TextInput
-          placeholder="Message"
-          placeholderTextColor={colors.textTertiary}
-          selectionColor={colors.accent}
-          style={[styles.input, { color: colors.text }]}
-          value={value}
-          onChangeText={onChangeText}
-          multiline
-          maxLength={2000}
-          editable={!disabled}
-          accessibilityLabel="Message"
-        />
-      </View>
-
-      <Animated.View style={sendStyle}>
-        <PressableScale
-          onPress={onSend}
-          disabled={!canSend}
-          haptic="medium"
-          scaleTo={0.88}
-          accessibilityLabel="Send message"
-          style={[styles.send, { backgroundColor: colors.accent }]}
+      {replyingTo ? (
+        <Animated.View
+          entering={FadeInDown.duration(180)}
+          exiting={FadeOutDown.duration(150)}
+          style={[
+            styles.replyBar,
+            {
+              backgroundColor: colors.surface,
+              borderStartColor: colorForSeed(replyingTo.userId),
+            },
+          ]}
+          accessibilityLiveRegion="polite"
         >
-          <Ionicons name="arrow-up" size={22} color={colors.onAccent} />
-        </PressableScale>
-      </Animated.View>
+          <View style={styles.replyText}>
+            <Text style={[styles.replyTitle, { color: colorForSeed(replyingTo.userId) }]} numberOfLines={1}>
+              {t("reply.replyingTo", { name: replyingTo.name })}
+            </Text>
+            <Text style={[styles.replyPreview, { color: colors.textSecondary }]} numberOfLines={1}>
+              {replyingTo.preview}
+            </Text>
+          </View>
+          <IconButton
+            icon="close"
+            variant="plain"
+            size={32}
+            accessibilityLabel={t("reply.cancel")}
+            onPress={() => onCancelReply?.()}
+          />
+        </Animated.View>
+      ) : null}
+      <View style={styles.container}>
+        {onAttach ? (
+          uploading ? (
+            <View style={[styles.uploading, { backgroundColor: colors.surface }]}>
+              <ActivityIndicator size="small" color={colors.accent} />
+            </View>
+          ) : (
+            <IconButton
+              icon="image-outline"
+              accessibilityLabel={t("chat.attach")}
+              onPress={onAttach}
+              disabled={disabled}
+            />
+          )
+        ) : null}
+
+        <View style={[styles.field, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <TextInput
+            placeholder={disabled && disabledPlaceholder ? disabledPlaceholder : t("chat.inputPlaceholder")}
+            placeholderTextColor={colors.textTertiary}
+            selectionColor={colors.accent}
+            style={[styles.input, textDirectionStyle(value), { color: colors.text }]}
+            value={value}
+            onChangeText={onChangeText}
+            multiline
+            maxLength={2000}
+            editable={!disabled}
+            accessibilityLabel={t("chat.inputPlaceholder")}
+          />
+        </View>
+
+        <Animated.View style={sendStyle}>
+          <PressableScale
+            onPress={onSend}
+            disabled={!canSend}
+            haptic="medium"
+            scaleTo={0.88}
+            accessibilityLabel={t("chat.send")}
+            style={[styles.send, { backgroundColor: colors.accent }]}
+          >
+            <Ionicons name="arrow-up" size={22} color={colors.onAccent} />
+          </PressableScale>
+        </Animated.View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  wrapper: {
+    paddingTop: Spacing.xs,
+    gap: Spacing.xs,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   container: {
     flexDirection: "row",
     alignItems: "flex-end",
     gap: Spacing.xs,
     paddingHorizontal: Spacing.sm,
-    paddingTop: Spacing.xs,
-    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  replyBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+    marginHorizontal: Spacing.sm,
+    paddingStart: Spacing.sm,
+    paddingVertical: 4,
+    borderRadius: Radius.md,
+    borderStartWidth: 3,
+  },
+  replyText: {
+    flex: 1,
+    gap: 2,
+  },
+  replyTitle: {
+    ...Type.caption,
+    fontWeight: "700",
+  },
+  replyPreview: {
+    ...Type.caption,
   },
   uploading: {
     width: 44,

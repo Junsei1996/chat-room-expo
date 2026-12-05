@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { useTranslation } from "react-i18next";
 import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
@@ -10,12 +11,15 @@ import { Radius, Spacing, Type, shadow } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useChatData } from "@/context/chat-context";
 import { useTheme, type ThemePreference } from "@/context/theme-context";
+import { getLanguagePreference, UI_LANGUAGES } from "@/i18n";
+import { languageLabel } from "@/i18n/helpers";
 
 export default function ProfileScreen() {
   const router = useRouter();
   const { colors, preference, setPreference } = useTheme();
   const { user, logout } = useAuth();
   const { rooms } = useChatData();
+  const { t, i18n } = useTranslation();
 
   if (!user) {
     return null;
@@ -29,16 +33,28 @@ export default function ProfileScreen() {
       logout();
       return;
     }
-    Alert.alert("Sign out?", "You'll need to sign in again to see your rooms.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Sign out", style: "destructive", onPress: () => logout() },
+    Alert.alert(t("profile.signOutTitle"), t("profile.signOutBody"), [
+      { text: t("common.cancel"), style: "cancel" },
+      { text: t("profile.signOut"), style: "destructive", onPress: () => logout() },
     ]);
   };
+
+  const languagesSummary =
+    user.nativeLanguages?.length && user.learningLanguages?.length
+      ? t("pair.short", {
+          base: user.nativeLanguages.map((code) => languageLabel(t, code)).join(", "),
+          target: user.learningLanguages.map((code) => languageLabel(t, code)).join(", "),
+        })
+      : t("profile.notSet");
+  const appLanguageSummary =
+    getLanguagePreference() === "system"
+      ? t("appLanguage.system")
+      : UI_LANGUAGES.find((language) => language.code === i18n.language)?.nativeName;
 
   return (
     <Screen>
       <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
-        Profile
+        {t("profile.title")}
       </Text>
 
       <Animated.View
@@ -58,9 +74,9 @@ export default function ProfileScreen() {
 
       <Animated.View entering={FadeInDown.delay(80).duration(400)} style={styles.stats}>
         {[
-          { value: rooms.length, label: "Rooms" },
-          { value: liveCount, label: "Live now" },
-          { value: peopleOnline, label: "People online" },
+          { value: rooms.length, label: t("profile.rooms") },
+          { value: liveCount, label: t("profile.liveNow") },
+          { value: peopleOnline, label: t("profile.peopleOnline") },
         ].map((stat) => (
           <View
             key={stat.label}
@@ -76,39 +92,73 @@ export default function ProfileScreen() {
 
       <Animated.View entering={FadeInDown.delay(160).duration(400)} style={styles.groups}>
         <View style={styles.appearance}>
-          <Text style={[styles.groupTitle, { color: colors.textTertiary }]}>APPEARANCE</Text>
+          <Text style={[styles.groupTitle, { color: colors.textTertiary }]}>{t("profile.appearance")}</Text>
           <SegmentedControl<ThemePreference>
             value={preference}
             onChange={setPreference}
             options={[
-              { value: "system", label: "Auto", icon: "phone-portrait-outline" },
-              { value: "light", label: "Light", icon: "sunny-outline" },
-              { value: "dark", label: "Dark", icon: "moon-outline" },
+              { value: "system", label: t("profile.auto"), icon: "phone-portrait-outline" },
+              { value: "light", label: t("profile.light"), icon: "sunny-outline" },
+              { value: "dark", label: t("profile.dark"), icon: "moon-outline" },
             ]}
           />
         </View>
 
-        <SettingsGroup title="Settings">
+        <SettingsGroup title={t("profile.learning")}>
           <SettingsRow
-            title="Notifications"
+            title={t("profile.yourLanguages")}
+            description={languagesSummary}
+            icon="language-outline"
+            iconColor="#3B82F6"
+            onPress={() => router.push("/languages")}
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t("profile.account")}>
+          <SettingsRow
+            title={t("profile.standing")}
+            icon="shield-half-outline"
+            iconColor="#EC4899"
+            onPress={() => router.push("/standing")}
+          />
+          <SettingsRow
+            title={t("profile.blocked")}
+            icon="hand-left-outline"
+            iconColor="#6B7280"
+            onPress={() => router.push("/blocked")}
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title={t("profile.settings")}>
+          <SettingsRow
+            title={t("profile.appLanguage")}
+            description={appLanguageSummary}
+            icon="globe-outline"
+            iconColor="#06B6D4"
+            onPress={() => router.push("/app-language")}
+          />
+          <SettingsRow
+            title={t("profile.notifications")}
             icon="notifications-outline"
             iconColor="#F59E0B"
             onPress={() => router.push("/notifications")}
           />
           <SettingsRow
-            title="Theme"
+            title={t("profile.theme")}
             icon="color-palette-outline"
             iconColor="#8B5CF6"
             onPress={() => router.push("/theme")}
           />
           <SettingsRow
-            title="Privacy"
+            title={t("profile.privacy")}
             icon="shield-checkmark-outline"
             iconColor="#10B981"
             onPress={() => router.push("/privacy")}
           />
           <SettingsRow
-            title="Help"
+            title={t("profile.help")}
             icon="help-buoy-outline"
             iconColor="#3B82F6"
             onPress={() => router.push("/help")}
@@ -117,7 +167,7 @@ export default function ProfileScreen() {
         </SettingsGroup>
 
         <SettingsGroup>
-          <SettingsRow title="Sign out" icon="log-out-outline" destructive onPress={confirmLogout} last />
+          <SettingsRow title={t("profile.signOut")} icon="log-out-outline" destructive onPress={confirmLogout} last />
         </SettingsGroup>
       </Animated.View>
     </Screen>
@@ -178,6 +228,7 @@ const styles = StyleSheet.create({
     ...Type.caption,
     fontWeight: "700",
     letterSpacing: 0.6,
+    textTransform: "uppercase",
     paddingHorizontal: Spacing.xxs,
   },
 });

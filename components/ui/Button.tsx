@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, Text, type StyleProp, type ViewStyle } f
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Radius, Spacing, shadow } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
+import { directionalIcon } from "@/i18n/helpers";
 
 type ButtonProps = {
   label: string;
@@ -44,7 +45,7 @@ export function Button({
     danger: colors.danger,
   }[variant];
 
-  const iconNode = icon ? <Ionicons name={icon} size={18} color={foreground} /> : null;
+  const iconNode = icon ? <Ionicons name={directionalIcon(icon)} size={18} color={foreground} /> : null;
 
   return (
     <PressableScale

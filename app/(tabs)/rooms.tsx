@@ -11,56 +11,83 @@ import {
   View,
 } from "react-native";
 import Animated, { FadeInDown, LinearTransition } from "react-native-reanimated";
+import { useTranslation } from "react-i18next";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { AdBanner } from "@/components/ui/AdBanner";
 import { Avatar } from "@/components/ui/Avatar";
-import { CategoryPill } from "@/components/ui/CategoryPill";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { FilterPill } from "@/components/ui/FilterPill";
 import { IconButton } from "@/components/ui/IconButton";
+import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LiveDot } from "@/components/ui/LiveDot";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { RoomCard } from "@/components/ui/RoomCard";
 import { RoomCardSkeleton } from "@/components/ui/Skeleton";
-import { CategoryStyles, Radius, Spacing, Type, withAlpha } from "@/constants/theme";
+import type { LanguageCode } from "@/constants/languages";
+import { Radius, Spacing, Type, colorForSeed, withAlpha } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useChatData } from "@/context/chat-context";
+import { useAds } from "@/context/meta-context";
 import { useTheme } from "@/context/theme-context";
-import { categories } from "@/data/mock-chat";
-import type { Room } from "@/services/api";
+import { languageLabel, pairText } from "@/i18n/helpers";
+import type { Room, RoomFilters } from "@/services/api";
 
-function greeting() {
+/** "for-you", "all", or a learning language to show rooms for. */
+type Filter = "for-you" | "all" | LanguageCode;
+
+function toRoomFilters(filter: Filter, search: string): RoomFilters {
+  const query = search.trim() || undefined;
+  if (filter === "for-you") return { search: query, scope: "for-you" };
+  if (filter === "all") return { search: query };
+  return { search: query, target: filter };
+}
+
+function greetingKey() {
   const hour = new Date().getHours();
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 12) return "rooms.morning";
+  if (hour < 18) return "rooms.afternoon";
+  return "rooms.evening";
 }
 
 export default function RoomsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const { rooms, loading, refreshRooms } = useChatData();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState<string>("All");
+  const learningLanguages = user?.learningLanguages ?? [];
+  // The top sponsored banner for this user's languages, if ads are on.
+  const [bannerAd] = useAds("rooms-banner", [...(user?.nativeLanguages ?? []), ...learningLanguages]);
+  const hasProfile = !!user?.nativeLanguages?.length && learningLanguages.length > 0;
+  const [selectedFilter, setFilter] = useState<Filter>(hasProfile ? "for-you" : "all");
+  // Fall back to "all" if the chosen filter's language was removed from the profile.
+  const filter: Filter =
+    selectedFilter === "all" ||
+    (selectedFilter === "for-you" ? hasProfile : learningLanguages.includes(selectedFilter))
+      ? selectedFilter
+      : "all";
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      refreshRooms(search, category).finally(() => setHasLoaded(true));
+      refreshRooms(toRoomFilters(filter, search)).finally(() => setHasLoaded(true));
     }, 300);
     return () => clearTimeout(handle);
-  }, [search, category, refreshRooms]);
+  }, [search, filter, refreshRooms]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refreshRooms(search, category);
+    await refreshRooms(toRoomFilters(filter, search));
     setRefreshing(false);
-  }, [refreshRooms, search, category]);
+  }, [refreshRooms, search, filter]);
 
   const openRoom = useCallback((room: Room) => router.push(`/room/${room.id}`), [router]);
 
-  const isFiltering = search.trim().length > 0 || category !== "All";
+  const isSearching = search.trim().length > 0;
+  const isFiltering = isSearching || filter !== "all";
   const liveRooms = useMemo(
     () =>
       isFiltering
@@ -72,26 +99,26 @@ export default function RoomsScreen() {
     [rooms, isFiltering],
   );
 
-  const firstName = user?.name.split(" ")[0] ?? "there";
+  const firstName = user?.name.split(" ")[0] ?? "";
   const showSkeleton = !hasLoaded || (loading && rooms.length === 0 && !refreshing);
 
   const header = (
     <View style={styles.header}>
       <View style={styles.topRow}>
         <View style={styles.greeting}>
-          <Text style={[styles.hello, { color: colors.textSecondary }]}>{greeting()},</Text>
+          <Text style={[styles.hello, { color: colors.textSecondary }]}>{t(greetingKey())},</Text>
           <Text style={[styles.name, { color: colors.text }]} numberOfLines={1}>
             {firstName}
           </Text>
         </View>
         <IconButton
           icon="keypad-outline"
-          accessibilityLabel="Join a room with a code"
+          accessibilityLabel={t("rooms.joinWithCode")}
           onPress={() => router.push("/join")}
         />
         <PressableScale
           onPress={() => router.push("/profile")}
-          accessibilityLabel="Open profile"
+          accessibilityLabel={t("rooms.openProfile")}
           scaleTo={0.9}
         >
           <Avatar name={user?.name ?? "?"} seed={user?.id} size={44} tone="solid" />
@@ -104,19 +131,19 @@ export default function RoomsScreen() {
           style={[styles.searchInput, { color: colors.text }]}
           value={search}
           onChangeText={setSearch}
-          placeholder="Search rooms"
+          placeholder={t("rooms.search")}
           placeholderTextColor={colors.textTertiary}
           selectionColor={colors.accent}
           returnKeyType="search"
           autoCorrect={false}
-          accessibilityLabel="Search rooms"
+          accessibilityLabel={t("rooms.search")}
         />
         {search ? (
           <IconButton
             icon="close"
             variant="plain"
             size={32}
-            accessibilityLabel="Clear search"
+            accessibilityLabel={t("rooms.clearSearch")}
             onPress={() => setSearch("")}
           />
         ) : null}
@@ -128,22 +155,32 @@ export default function RoomsScreen() {
         contentContainerStyle={styles.filters}
         style={styles.filtersScroll}
       >
-        <CategoryPill label="All" selected={category === "All"} onPress={() => setCategory("All")} />
-        {categories.map((item) => (
-          <CategoryPill
-            key={item}
-            label={item}
-            selected={category === item}
-            onPress={() => setCategory(item)}
+        {hasProfile ? (
+          <FilterPill
+            label={t("rooms.forYou")}
+            icon="sparkles"
+            selected={filter === "for-you"}
+            onPress={() => setFilter("for-you")}
+          />
+        ) : null}
+        <FilterPill label={t("rooms.all")} selected={filter === "all"} onPress={() => setFilter("all")} />
+        {learningLanguages.map((code) => (
+          <FilterPill
+            key={code}
+            label={languageLabel(t, code)}
+            selected={filter === code}
+            onPress={() => setFilter(code)}
           />
         ))}
       </ScrollView>
+
+      {bannerAd && !isSearching ? <AdBanner ad={bannerAd} /> : null}
 
       {liveRooms.length > 0 ? (
         <Animated.View entering={FadeInDown.duration(400)} style={styles.section}>
           <View style={styles.sectionHeader}>
             <LiveDot color={colors.success} />
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>Live now</Text>
+            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t("rooms.liveNow")}</Text>
           </View>
           <ScrollView
             horizontal
@@ -154,23 +191,25 @@ export default function RoomsScreen() {
             snapToInterval={172}
           >
             {liveRooms.map((room) => {
-              const meta = CategoryStyles[room.category] ?? CategoryStyles.Random;
               return (
                 <PressableScale
                   key={room.id}
                   onPress={() => openRoom(room)}
-                  accessibilityLabel={`${room.name}, ${room.online} online now`}
-                  style={[styles.liveCard, { backgroundColor: meta.color }]}
+                  accessibilityLabel={t("rooms.liveA11y", { name: room.name, count: room.online })}
+                  style={[styles.liveCard, { backgroundColor: colorForSeed(room.targetLanguage) }]}
                 >
                   <View style={styles.liveIcon}>
-                    <Ionicons name={meta.icon} size={18} color={meta.color} />
+                    <LanguageBadge code={room.targetLanguage} size={36} inverted />
                   </View>
                   <Text style={styles.liveName} numberOfLines={1}>
                     {room.name}
                   </Text>
+                  <Text style={styles.livePair} numberOfLines={1}>
+                    {pairText(t, room.baseLanguage, room.targetLanguage)}
+                  </Text>
                   <View style={styles.liveMeta}>
                     <LiveDot color="#FFFFFF" size={6} />
-                    <Text style={styles.liveCount}>{room.online} here now</Text>
+                    <Text style={styles.liveCount}>{t("rooms.hereNow", { count: room.online })}</Text>
                   </View>
                 </PressableScale>
               );
@@ -181,7 +220,13 @@ export default function RoomsScreen() {
 
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.text }]}>
-          {isFiltering ? "Results" : "All rooms"}
+          {isSearching
+            ? t("rooms.results")
+            : filter === "for-you"
+              ? t("rooms.forYouTitle")
+              : filter === "all"
+                ? t("rooms.allTitle")
+                : t("rooms.learningTitle", { language: languageLabel(t, filter) })}
         </Text>
         {!showSkeleton ? (
           <Text style={[styles.count, { color: colors.textTertiary }]}>{rooms.length}</Text>
@@ -213,18 +258,20 @@ export default function RoomsScreen() {
             </View>
           ) : (
             <EmptyState
-              icon={isFiltering ? "search-outline" : "chatbubbles-outline"}
-              title={isFiltering ? "No rooms match" : "No rooms yet"}
-              subtitle={
-                isFiltering
-                  ? "Try another search or pick a different category."
-                  : "Be the first to start a conversation."
+              icon={isSearching ? "search-outline" : "chatbubbles-outline"}
+              title={
+                isSearching
+                  ? t("rooms.noMatch")
+                  : filter === "all"
+                    ? t("rooms.noRooms")
+                    : t("rooms.noRoomsForYou")
               }
-              actionLabel={isFiltering ? "Clear filters" : "Create a room"}
+              subtitle={isSearching ? t("rooms.noMatchHint") : t("rooms.startHint")}
+              actionLabel={isSearching ? t("rooms.clearSearch") : t("rooms.createRoom")}
               onAction={() => {
-                if (isFiltering) {
+                if (isSearching) {
                   setSearch("");
-                  setCategory("All");
+                  setFilter("all");
                 } else {
                   router.push("/create");
                 }
@@ -332,18 +379,17 @@ const styles = StyleSheet.create({
     gap: Spacing.xs,
   },
   liveIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.sm,
-    backgroundColor: "#FFFFFF",
-    alignItems: "center",
-    justifyContent: "center",
     marginBottom: Spacing.xs,
   },
   liveName: {
     ...Type.body,
     fontWeight: "700",
     color: "#FFFFFF",
+  },
+  livePair: {
+    ...Type.caption,
+    color: withAlpha("#FFFFFF", 0.88),
+    marginTop: -Spacing.xxs,
   },
   liveMeta: {
     flexDirection: "row",

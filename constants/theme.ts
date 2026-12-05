@@ -7,8 +7,6 @@
 
 import { Platform } from "react-native";
 
-import type { RoomCategory } from "@/data/mock-chat";
-
 export type ColorScheme = "light" | "dark";
 
 const palette = {
@@ -105,17 +103,6 @@ export const Type = {
   title: { fontSize: 20, lineHeight: 26, fontWeight: "700" as const, letterSpacing: -0.3 },
   body: { fontSize: 16, lineHeight: 22, fontWeight: "400" as const },
   caption: { fontSize: 13, lineHeight: 18, fontWeight: "400" as const },
-};
-
-export const CategoryStyles: Record<
-  RoomCategory,
-  { color: string; icon: "code-slash" | "game-controller" | "book" | "sparkles" | "rocket" }
-> = {
-  Tech: { color: "#3B82F6", icon: "code-slash" },
-  Gaming: { color: "#8B5CF6", icon: "game-controller" },
-  Study: { color: "#10B981", icon: "book" },
-  Random: { color: "#F59E0B", icon: "sparkles" },
-  Startups: { color: "#FF5A36", icon: "rocket" },
 };
 
 const avatarPalette = ["#FF5A36", "#3B82F6", "#8B5CF6", "#10B981", "#F59E0B", "#EC4899", "#06B6D4"];

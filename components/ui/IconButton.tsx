@@ -4,6 +4,7 @@ import { StyleSheet, type StyleProp, type ViewStyle } from "react-native";
 import { PressableScale } from "@/components/ui/PressableScale";
 import { Radius } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
+import { directionalIcon } from "@/i18n/helpers";
 
 type IconButtonProps = {
   icon: keyof typeof Ionicons.glyphMap;
@@ -47,7 +48,7 @@ export function IconButton({
         style,
       ]}
     >
-      <Ionicons name={icon} size={Math.round(size * 0.47)} color={color} />
+      <Ionicons name={directionalIcon(icon)} size={Math.round(size * 0.47)} color={color} />
     </PressableScale>
   );
 }
