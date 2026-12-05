@@ -39,12 +39,11 @@ yarn-error.*
 app-example
 
 # generated native folders
-/ios
-/android
+apps/mobile/ios/
+apps/mobile/android/
 
-# env files with secrets
+# env files with secrets (any folder)
 .env
-backend/.env
 
 # user-uploaded images
-backend/uploads/
+apps/api/uploads/
