@@ -8,6 +8,7 @@
   "scripts": {
     "mobile": "npm run start -w @chatflow/mobile",
     "api": "npm run dev -w @chatflow/api",
+    "admin": "npm run dev -w @chatflow/admin",
     "lint": "npm run lint -w @chatflow/mobile",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "build": "npm run build --workspaces --if-present",
