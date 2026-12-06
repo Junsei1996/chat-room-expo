@@ -10,9 +10,13 @@ export async function blockUser(req: Request, res: Response) {
   if (blockedId === blockerId) {
     return res.status(400).json({ error: "You can't block yourself", code: "CANNOT_BLOCK_SELF" });
   }
-  const target = await prisma.user.findUnique({ where: { id: blockedId }, select: { id: true } });
+  const target = await prisma.user.findUnique({ where: { id: blockedId }, select: { id: true, isBot: true } });
   if (!target) {
     return res.status(404).json({ error: "User not found", code: "USER_NOT_FOUND" });
+  }
+  // The AI host is switched off per room or in Settings, not blocked.
+  if (target.isBot) {
+    return res.status(400).json({ error: "The AI host can't be blocked", code: "CANNOT_ACT_ON_BOT" });
   }
 
   try {

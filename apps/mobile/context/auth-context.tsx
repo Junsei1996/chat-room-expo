@@ -13,7 +13,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { Alert } from "react-native";
 
 /** Server error codes that mean the saved session can't be used any more. */
-const SESSION_ENDING_CODES = ["ACCOUNT_SUSPENDED", "ACCOUNT_BANNED", "INVALID_TOKEN", "ACCOUNT_NOT_FOUND"];
+const SESSION_ENDING_CODES = ["ACCOUNT_SUSPENDED", "ACCOUNT_BANNED", "DEVICE_BANNED", "INVALID_TOKEN", "ACCOUNT_NOT_FOUND"];
 
 // Check if AsyncStorage is available
 const isAsyncStorageAvailable = async (): Promise<boolean> => {

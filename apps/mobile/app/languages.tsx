@@ -11,7 +11,9 @@ import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LanguagePicker } from "@/components/ui/LanguagePicker";
 import { PressableScale, triggerHaptic } from "@/components/ui/PressableScale";
 import { Screen } from "@/components/ui/Screen";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { getLanguage, type LanguageCode } from "@/constants/languages";
+import { LEARNER_LEVELS, type LearnerLevel, type LearningLevels } from "@chatflow/shared";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
@@ -47,6 +49,7 @@ export default function LanguagesScreen() {
     return suggested ? [suggested] : [];
   });
   const [learning, setLearning] = useState<LanguageCode[]>(user?.learningLanguages ?? []);
+  const [levels, setLevels] = useState<LearningLevels>(user?.learningLevels ?? {});
   const [picking, setPicking] = useState<Picking>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -66,7 +69,11 @@ export default function LanguagesScreen() {
     setError("");
     setSaving(true);
     try {
-      const updated = await updateMyLanguages(native, learning);
+      // Every learning language gets a level; new ones start at beginner, as the picker shows.
+      const learningLevels = Object.fromEntries(
+        learning.map((code) => [code, levels[code] ?? "BEGINNER"]),
+      ) as LearningLevels;
+      const updated = await updateMyLanguages(native, learning, learningLevels);
       await updateUser(updated);
       triggerHaptic("success");
       if (onboarding) router.replace("/rooms");
@@ -119,6 +126,23 @@ export default function LanguagesScreen() {
           onAdd={() => setPicking("learning")}
           delay={160}
         />
+
+        {learning.length > 0 ? (
+          <Animated.View entering={FadeInDown.delay(240).duration(400)} layout={LinearTransition} style={styles.section}>
+            <Text style={[styles.sectionLabel, { color: colors.textTertiary }]}>{t("languagesScreen.levelTitle")}</Text>
+            <Text style={[styles.hint, { color: colors.textSecondary }]}>{t("languagesScreen.levelHint")}</Text>
+            {learning.map((code) => (
+              <Animated.View key={code} entering={FadeIn} layout={LinearTransition} style={styles.levelRow}>
+                <Text style={[styles.levelLanguage, { color: colors.text }]}>{languageLabel(t, code)}</Text>
+                <SegmentedControl<LearnerLevel>
+                  options={LEARNER_LEVELS.map((level) => ({ value: level, label: t(`levels.${level}`) }))}
+                  value={levels[code] ?? "BEGINNER"}
+                  onChange={(level) => setLevels((current) => ({ ...current, [code]: level }))}
+                />
+              </Animated.View>
+            ))}
+          </Animated.View>
+        ) : null}
 
         {error ? (
           <Animated.View
@@ -270,6 +294,14 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 15,
+    fontWeight: "700",
+  },
+  levelRow: {
+    gap: Spacing.xs,
+    marginTop: Spacing.xs,
+  },
+  levelLanguage: {
+    ...Type.body,
     fontWeight: "700",
   },
   errorBox: {

@@ -27,6 +27,22 @@ export function pairA11y(t: TFunction, base: string, target: string, level?: Roo
     : t("pair.a11y", values);
 }
 
+/** "24 hours", "1 day": a pluralized duration for policy text. */
+export function durationText(t: TFunction, unit: "hours" | "days", count: number) {
+  return t(`durations.${unit}`, { count });
+}
+
+/**
+ * Why a message was blocked, filled in from the live moderation policy (new-account limits
+ * come from the server, so the day count matches what the admin set).
+ */
+export function blockReasonText(t: TFunction, category: string, newAccountDays: number) {
+  return t(`moderation.reasons.${category}`, {
+    defaultValue: t("moderation.reasons.OTHER"),
+    duration: durationText(t, "days", newAccountDays),
+  });
+}
+
 /**
  * A user-facing message for a failed API call: the translated error code when the
  * server sent one, otherwise the fallback key.

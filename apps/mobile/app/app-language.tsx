@@ -1,3 +1,4 @@
+import { reloadAppAsync } from "expo";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
@@ -24,8 +25,19 @@ export default function AppLanguageScreen() {
     if (next === preference) return;
     setPreference(next);
     const { restartNeeded } = await setLanguagePreference(next);
+    // Flipping between left-to-right and right-to-left layouts needs a reload of the app.
     if (restartNeeded) {
-      Alert.alert(t("appLanguage.restartTitle"), t("appLanguage.restartBody"));
+      Alert.alert(t("appLanguage.restartTitle"), t("appLanguage.restartBody"), [
+        { text: t("appLanguage.restartLater"), style: "cancel" },
+        {
+          text: t("appLanguage.restartNow"),
+          onPress: () => {
+            reloadAppAsync("Interface language changed layout direction").catch(() => {
+              Alert.alert(t("appLanguage.restartTitle"), t("appLanguage.restartManual"));
+            });
+          },
+        },
+      ]);
     }
   };
 

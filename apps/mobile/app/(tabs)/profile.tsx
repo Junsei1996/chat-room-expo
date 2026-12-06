@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -12,7 +13,8 @@ import { useAuth } from "@/context/auth-context";
 import { useChatData } from "@/context/chat-context";
 import { useTheme, type ThemePreference } from "@/context/theme-context";
 import { getLanguagePreference, UI_LANGUAGES } from "@/i18n";
-import { languageLabel } from "@/i18n/helpers";
+import { apiErrorMessage, languageLabel } from "@/i18n/helpers";
+import { createExportLink } from "@/services/api";
 
 export default function ProfileScreen() {
   const router = useRouter();
@@ -37,6 +39,15 @@ export default function ProfileScreen() {
       { text: t("common.cancel"), style: "cancel" },
       { text: t("profile.signOut"), style: "destructive", onPress: () => logout() },
     ]);
+  };
+
+  const downloadData = async () => {
+    try {
+      const { url } = await createExportLink();
+      await WebBrowser.openBrowserAsync(url);
+    } catch (err) {
+      Alert.alert(t("profile.download"), apiErrorMessage(t, err, "profile.downloadError"));
+    }
   };
 
   const languagesSummary =
@@ -127,6 +138,19 @@ export default function ProfileScreen() {
             icon="hand-left-outline"
             iconColor="#6B7280"
             onPress={() => router.push("/blocked")}
+          />
+          <SettingsRow
+            title={t("profile.download")}
+            description={t("profile.downloadHint")}
+            icon="download-outline"
+            iconColor="#3B82F6"
+            onPress={downloadData}
+          />
+          <SettingsRow
+            title={t("profile.deleteAccount")}
+            icon="trash-outline"
+            destructive
+            onPress={() => router.push("/delete-account")}
             last
           />
         </SettingsGroup>

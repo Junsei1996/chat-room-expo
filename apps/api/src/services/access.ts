@@ -3,16 +3,36 @@ import jwt from "jsonwebtoken";
 import { JWT_SECRET } from "../config";
 import { prisma } from "../prisma";
 
-export type TokenPayload = { id: string; name: string; email: string };
+export type TokenPayload = { id: string; name: string; email: string; mfa?: boolean };
 
-export function signToken(user: TokenPayload) {
-  return jwt.sign({ id: user.id, name: user.name, email: user.email }, JWT_SECRET, {
-    expiresIn: "7d",
-  });
+/**
+ * A sign-in token. `mfa` marks tokens issued after an admin's two-factor check; those
+ * expire after 12 hours instead of 7 days.
+ */
+export function signToken(user: { id: string; name: string; email: string }, options: { mfa?: boolean } = {}) {
+  return jwt.sign(
+    { id: user.id, name: user.name, email: user.email, ...(options.mfa ? { mfa: true } : {}) },
+    JWT_SECRET,
+    { expiresIn: options.mfa ? "12h" : "7d" },
+  );
 }
 
+/** Verifies a sign-in token. Single-purpose tokens (like export links) are refused here. */
 export function verifyToken(token: string) {
-  return jwt.verify(token, JWT_SECRET) as TokenPayload;
+  const payload = jwt.verify(token, JWT_SECRET) as TokenPayload & { purpose?: string };
+  if (payload.purpose) throw new Error("Not a sign-in token");
+  return payload as TokenPayload;
+}
+
+/** A short-lived token for one download of the user's data. Can't be used to sign in. */
+export function signExportToken(userId: string) {
+  return jwt.sign({ id: userId, purpose: "export" }, JWT_SECRET, { expiresIn: "10m" });
+}
+
+export function verifyExportToken(token: string) {
+  const payload = jwt.verify(token, JWT_SECRET) as { id?: string; purpose?: string };
+  if (payload.purpose !== "export" || !payload.id) throw new Error("Not an export token");
+  return payload.id;
 }
 
 /** The status in force right now: a MUTED/SUSPENDED status whose end date has passed counts as ACTIVE. */

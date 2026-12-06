@@ -7,6 +7,7 @@ import {
   lockedOutResponse,
   verifyToken,
 } from "../services/access";
+import { deviceBannedResponse, deviceFromRequest, isDeviceBanned, recordDevice } from "../services/devices";
 
 declare global {
   namespace Express {
@@ -17,6 +18,8 @@ declare global {
         name: string;
         role: Role;
         status: UserStatus;
+        /** The token passed an admin two-factor check. */
+        mfa: boolean;
       };
     }
   }
@@ -31,8 +34,11 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
   }
 
   let userId: string;
+  let mfa = false;
   try {
-    userId = verifyToken(token).id;
+    const payload = verifyToken(token);
+    userId = payload.id;
+    mfa = payload.mfa === true;
   } catch {
     return res.status(401).json({ error: "Invalid token", code: "INVALID_TOKEN" });
   }
@@ -48,6 +54,11 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
     if (isLockedOut(status)) {
       return res.status(403).json(lockedOutResponse(account));
     }
+    const device = deviceFromRequest(req);
+    if (await isDeviceBanned(device)) {
+      return res.status(403).json(deviceBannedResponse);
+    }
+    void recordDevice(account.id, device);
 
     req.user = {
       id: account.id,
@@ -55,6 +66,7 @@ export async function authenticateToken(req: Request, res: Response, next: NextF
       name: account.name,
       role: account.role,
       status,
+      mfa,
     };
     next();
   } catch (error) {

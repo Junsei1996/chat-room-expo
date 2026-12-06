@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IconButton } from "@/components/ui/IconButton";
 import { PressableScale } from "@/components/ui/PressableScale";
-import { textDirectionStyle } from "@/constants/languages";
+import { textScriptStyle } from "@/constants/languages";
 import { Radius, Spacing, Type, colorForSeed } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
 
@@ -23,6 +23,9 @@ type ChatInputProps = {
   /** The message being replied to, shown above the field. */
   replyingTo?: { userId: string; name: string; preview: string } | null;
   onCancelReply?: () => void;
+  /** Check before sending (AI): shown inside the field once there's text. */
+  onCheck?: () => void;
+  checking?: boolean;
 };
 
 export function ChatInput({
@@ -35,6 +38,8 @@ export function ChatInput({
   disabledPlaceholder,
   replyingTo,
   onCancelReply,
+  onCheck,
+  checking = false,
 }: ChatInputProps) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -123,7 +128,7 @@ export function ChatInput({
             placeholder={disabled && disabledPlaceholder ? disabledPlaceholder : t("chat.inputPlaceholder")}
             placeholderTextColor={colors.textTertiary}
             selectionColor={colors.accent}
-            style={[styles.input, textDirectionStyle(value), { color: colors.text }]}
+            style={[styles.input, textScriptStyle(value, Type.body), { color: colors.text }]}
             value={value}
             onChangeText={onChangeText}
             multiline
@@ -131,6 +136,21 @@ export function ChatInput({
             editable={!disabled}
             accessibilityLabel={t("chat.inputPlaceholder")}
           />
+          {onCheck && canSend ? (
+            <Animated.View entering={FadeInDown.duration(150)} style={styles.check}>
+              {checking ? (
+                <ActivityIndicator size="small" color={colors.accent} style={styles.checkSpinner} />
+              ) : (
+                <IconButton
+                  icon="sparkles-outline"
+                  variant="plain"
+                  size={36}
+                  accessibilityLabel={t("check.button")}
+                  onPress={onCheck}
+                />
+              )}
+            </Animated.View>
+          ) : null}
         </View>
 
         <Animated.View style={sendStyle}>
@@ -197,12 +217,23 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     borderWidth: 1,
     paddingHorizontal: Spacing.md,
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "flex-end",
   },
   input: {
     ...Type.body,
+    flex: 1,
+    maxHeight: 130,
     paddingTop: 11,
     paddingBottom: 11,
+  },
+  check: {
+    marginEnd: -Spacing.xs,
+    marginBottom: 3,
+  },
+  checkSpinner: {
+    width: 36,
+    height: 36,
   },
   send: {
     width: 44,

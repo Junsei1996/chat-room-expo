@@ -7,8 +7,9 @@ import Animated, { FadeInDown } from "react-native-reanimated";
 import { Header } from "@/components/ui/Header";
 import { Screen } from "@/components/ui/Screen";
 import { Radius, Spacing, Type, withAlpha } from "@/constants/theme";
+import { useAppMeta } from "@/context/meta-context";
 import { useTheme } from "@/context/theme-context";
-import { formatDate, formatDateTime } from "@/i18n/helpers";
+import { durationText, formatDate, formatDateTime } from "@/i18n/helpers";
 import { getStanding, type AccountStatus, type StandingDetails } from "@/services/api";
 
 const STATUS_ICONS: Record<AccountStatus, keyof typeof Ionicons.glyphMap> = {
@@ -35,6 +36,17 @@ export default function StandingScreen() {
     };
   }, []);
 
+  // The strike ladder as the server enforces it (admins can change it in Settings).
+  const { meta } = useAppMeta();
+  const policy = meta.moderation;
+  const rules = [
+    policy.muteAt > 1 ? t("standing.ruleWarning", { count: policy.muteAt - 1 }) : null,
+    t("standing.ruleMute", { count: policy.muteAt, duration: durationText(t, "hours", policy.muteHours) }),
+    t("standing.ruleSuspend", { count: policy.suspendAt, duration: durationText(t, "days", policy.suspendDays) }),
+    t("standing.ruleReview", { count: policy.strikeLimit }),
+    t("standing.ruleMistake"),
+  ].filter((rule): rule is string => !!rule);
+
   const good = standing?.status === "ACTIVE";
   const tint = good ? colors.success : colors.danger;
   const fill = standing ? Math.min(standing.activeStrikes / standing.strikeLimit, 1) : 0;
@@ -43,7 +55,7 @@ export default function StandingScreen() {
     <Screen>
       <Header
         title={t("standing.title")}
-        subtitle={t("standing.subtitle", { days: standing?.strikeExpiryDays ?? 90 })}
+        subtitle={t("standing.subtitle", { count: standing?.strikeExpiryDays ?? 90 })}
         fallbackHref="/profile"
       />
 
@@ -116,6 +128,7 @@ export default function StandingScreen() {
                     <Text style={[styles.body, { color: colors.text }]}>
                       {t(`moderation.reasons.${strike.category}`, {
                         defaultValue: t("moderation.reasons.OTHER"),
+                        duration: durationText(t, "days", policy.newAccountDays),
                       })}
                     </Text>
                     <Text style={[styles.meta, { color: colors.textTertiary }]}>
@@ -133,12 +146,10 @@ export default function StandingScreen() {
           <Animated.View entering={FadeInDown.delay(160).duration(350)} style={styles.section}>
             <Text style={[styles.label, { color: colors.textTertiary }]}>{t("standing.rulesTitle")}</Text>
             <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              {(["rule1", "rule2", "rule3", "rule4", "rule5"] as const).map((key) => (
-                <View key={key} style={styles.rule}>
+              {rules.map((rule) => (
+                <View key={rule} style={styles.rule}>
                   <View style={[styles.bullet, { backgroundColor: colors.textTertiary }]} />
-                  <Text style={[styles.body, styles.ruleText, { color: colors.textSecondary }]}>
-                    {t(`standing.${key}`)}
-                  </Text>
+                  <Text style={[styles.body, styles.ruleText, { color: colors.textSecondary }]}>{rule}</Text>
                 </View>
               ))}
             </View>

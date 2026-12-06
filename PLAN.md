@@ -204,7 +204,7 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 ### Phase 0: Hardening (done 2026-12-06, except rotating secrets)
 
 - [x] Removed the `JWT_SECRET || "secret"` fallback. `backend/src/config.ts` now refuses to start if the secret is missing, is the placeholder, or is shorter than 32 characters.
-- [ ] **You:** rotate `JWT_SECRET` and the database password. The old `backend/.env` is still in git history.
+- [ ] **You:** rotate `JWT_SECRET` and the database password. The old `backend/.env` is still in git history. (Also on the Phase 5b launch checklist.)
 - [x] `join-room` only admits users to public rooms or private rooms they're members of. Joining a private room goes through `POST /api/rooms/join` with its code, rate-limited to 10 attempts a minute.
 - [x] All `/api/rooms` routes and `/api/upload` need a token. Private rooms and their messages return 404 to non-members, and room lists show public rooms plus your own private ones.
 - [x] Room codes are 8 random characters from `crypto` (no 0/O/1/I/L), no longer the name plus 4 digits.
@@ -223,8 +223,7 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 - [x] Create room: language pickers with a swap button, a level choice, and **"rooms like this already exist"** suggestions for the chosen pair.
 - [x] Room cards, live cards and the chat header show a language-code badge and "Urdu → Spanish · Beginner". No flags.
 - [x] RTL: message bubbles and the chat input align right for Urdu, Arabic, Farsi and Hebrew text, detected per message.
-- [ ] Later: a Nastaliq font for Urdu (needs approval as a new asset), a per-language level in the user profile, a level filter on the Rooms tab, and `EXCHANGE` / `SPONSORED` room types (with Phase 4).
-- Known issue, not part of this phase: `Room.online` and `Room.lastActive` are stored values that never update (presence is in memory), so "Live now" on the Rooms tab is always empty. Fix this when presence is reworked.
+- [ ] Leftovers moved: Nastaliq font, per-language level, level filter and the "Live now" presence bug go to **Phase 5d**; sponsored rooms to **Phase 5c**; exchange rooms to **Phase 7**.
 
 ### Phase 1b: App interface translation (done 2026-12-06)
 
@@ -234,8 +233,8 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 - [x] RTL layout: Arabic and Urdu set `I18nManager.forceRTL`. React Native applies that only after a restart, so the app asks the user to reopen it. Back/forward arrows and chevrons flip, and bubble tails use start/end corners. `app.json` lists the locales for iOS.
 - [x] Server errors carry a stable `code` (`EMAIL_EXISTS`, `ROOM_NOT_FOUND`, ...), and the app shows them through `errors.*`.
 - [x] Language names and levels are translated. The language picker searches English, native and translated names.
-- [ ] To add a language: copy `en.json`, translate it, and add it to `UI_LANGUAGES` in `i18n/index.ts` and to `supportedLocales` in `app.json`. Candidates: French, Hindi, Farsi, Turkish.
-- [ ] Not done: in-app restart (would need `expo-updates`), and plural forms (strings avoid count-dependent grammar for now).
+- To add a language: copy `en.json`, translate it, and add it to `UI_LANGUAGES` in `i18n/index.ts` and to `supportedLocales` in `app.json`.
+- [ ] Leftovers moved to **Phase 5d**: more interface languages, plural forms, and the in-app restart after an RTL switch.
 
 ### Phase 2: Message status and AI moderation (done 2026-12-06)
 
@@ -251,8 +250,8 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 - [x] `account-status` socket event reaches all of a user's devices. Muting disables the input with a banner; suspension or ban signs the user out with an explanation, and so does any API call returning those codes.
 - [x] `POST /api/messages/:id/review` (own blocked messages, once) and `GET /api/me/standing`. New **Account standing** screen in Profile.
 - [x] Per-user message rate limit (10 per 10 s).
-- [ ] Admin side of reviews (approve: revoke the strike and restore the message) comes with Phase 5. Until then, use Prisma Studio.
-- [ ] `message-hidden` event moves to Phase 3, where flags first hide messages.
+- [x] Admin side of reviews: done in Phase 5.
+- [x] `message-hidden` event: done in Phase 3.
 
 ### Phase 3: Reply, report and block (done 2026-12-06)
 
@@ -260,7 +259,9 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 - [x] **Replies:** `Message.replyToId` (same room, delivered messages only; anything else is sent without the quote). Messages carry a `replyTo` preview (`{ id, userId, userName, content, type }`, or `{ id, unavailable: true }` once the original is blocked or hidden). Bubbles show a quote; tapping it scrolls to the original and highlights it. A reply bar above the input has a cancel button.
 - [x] **Reports:** `Flag` model, `POST /api/messages/:id/flag` with a reason (spam, harassment, sexual, hate, contact info, scam, other) and an optional note. One report per person per message, 10 reports an hour, and you can't report your own.
   - **3 reports from different people hide the message** (`HIDDEN`) and broadcast `message-hidden`. It disappears for everyone else, and its sender sees it marked hidden with an explanation (no strike).
-  - [ ] Moderators uphold or dismiss reports in the admin panel (Phase 5); false reports can count against the reporter there.
+  - [x] Moderators uphold or dismiss reports in the admin panel: done in Phase 5.
+  - [ ] False reports counting against the reporter: moved to **Phase 5c**.
+- [ ] Copy button and `zeego` native menus: moved to **Phase 5d**.
 - [x] **Blocking:** `UserBlock` model, `POST/DELETE /api/users/:id/block`, `GET /api/me/blocks`. The blocked person's messages disappear from history and live chat for the blocker only, and they aren't told. Profile → Blocked people lists them with Unblock.
 - [x] 48 new strings in all four languages, and the `message-hidden` socket event from Phase 2's list.
 
@@ -287,36 +288,91 @@ The order is deliberate. Security fixes come first, moderation comes before grow
 - [x] npm workspaces: `apps/mobile`, `apps/api` (was `backend/`), `apps/admin`, `packages/shared`. Files moved with `git mv`, so history is kept. One root lockfile, and React pinned to 19.2.3 in root `overrides`.
 - [x] `@chatflow/shared` holds the language list, room levels, moderation categories, report reasons, error codes, REST shapes and socket events, so the hand-maintained copies between app and backend are gone.
 - [x] `apps/admin` scaffold: Vite 8 + React 19.2.3 + TypeScript 6, typed fetch client, placeholder home showing api status and live settings.
-- [ ] Follow-ups: type the api's Socket.IO server with the shared events (needs Date to string handling); move the api to TypeScript 6 once its CommonJS/`node` resolution settings are updated; `expo-doctor` reports Expo patch updates and an SDK 57 Hermes fix (these predate the move).
+- [ ] Leftovers moved: the Expo SDK 57 upgrade to **Phase 5b** (launch checklist); socket server typing and TypeScript 6 for the api to **Phase 5d**.
 
-### Phase 5: Admin panel
+### Phase 5: Admin panel (done 2026-12-06)
 
-A separate web app, plus `/api/admin/*` routes protected by a `requireAdmin` middleware.
+- [x] **`/api/admin/*`**: `authenticateToken` plus `requireAdmin`. The role is re-read on every request, so removing it takes effect immediately. Every change writes an **`AdminAction`** audit entry.
+- [x] **Admins:** `npm run set-role -w @chatflow/api -- <email> ADMIN` (or `USER` to remove). Admins can't restrict themselves or other admins.
+- [x] **Sign-in protection:** 10 failed attempts per email and IP lock that pair out for 15 minutes (all accounts, admins included).
+- [x] **Reviews:** restore (message back to `SENT`, strike revoked) or keep blocked, with an optional note. Tabs for waiting, restored and kept blocked.
+- [x] **Reports:** grouped per message, most-reported first. Choose dismiss (shown again if it was hidden), remove (hidden, reports upheld), or remove and add a strike (category from the most common reason).
+- [x] **Users:** search by name or email, filter by status, view details (languages, strike history including revoked, message and report counts), mute 24 h, suspend 7 days, suspend until reviewed, ban, restore, remove a strike. Open sessions hear about changes live and are disconnected when locked out.
+- [x] **Rooms:** search by name or code, edit name, description and privacy, close and reopen. **`Room.closedAt`**: closed rooms leave all lists, refuse join-by-code and new messages (`ROOM_CLOSED`), and stay readable for members. The app shows a "closed" banner and disables the input.
+- [x] **Ads:** list with state (live, scheduled, ended, paused), views, taps and tap rate; create, edit, pause and resume. Validation: https only, end after start, known languages, priority 0–100, daily cap 1–20.
+- [x] **Settings:** ads switch, maintenance mode and message, minimum version, store links, feature flags. Saving clears the server cache, so `/api/meta` changes immediately.
+- [x] **Audit log:** the latest 200 actions with admin, action and details.
+- [x] **UI** (`apps/admin`): Vite + React, no new dependencies (hash routing, plain CSS). Same palette as the mobile app, light and dark, responsive down to phone width. Queue items show the message as a chat bubble. The session lives in `sessionStorage`.
+- [ ] Follow-ups are scheduled in **Phase 5c**.
 
-- **Review queue:** review requests for blocked messages (overturn, which removes the strike, or uphold).
-- **Reports queue:** flagged messages (restore, remove, or strike the sender).
-- **Users:** search, strike history, mute, suspend, ban and unban, device bans.
-- **Rooms:** list, edit, close, create sponsored rooms.
-- **Ads:** create, edit, schedule, pause, impression and click stats per ad.
-- **App config:** `showAds`, feature flags, strike thresholds, minimum app version, maintenance mode.
-- Audit log of admin actions.
+### Phase 5b: Compliance before store submission (done 2026-12-06, except the items marked **You**)
 
-Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma studio`).
+- [x] **Account deletion** (Apple 5.1.1(v), Google Play): Profile, then **Delete account**. It lists what's deleted, offers a data download first, re-asks for the password and confirms. `DELETE /api/me` removes the user, their messages and photo files, reports, blocks (both ways), strikes, review requests and memberships (member counts adjusted, room previews recomputed). Replies to their messages lose the quote, ad events are anonymized, and open sessions are disconnected. Admins must lose the role first (`ADMIN_ACCOUNT`), so the audit log stays intact.
+- [x] **Data export** (GDPR access and portability): Profile, then **Download my data** opens a 10-minute link (`POST /api/me/export` → `GET /api/export/:token`) that downloads a JSON file of the account, languages, rooms, messages (including blocked), reports, blocks, strikes and review requests. Export tokens are single-purpose: they can't sign in or open a socket (sign-in tokens now refuse any token with a `purpose`). 5 exports per hour.
+- [x] **Legal pages** served by the api: `/legal/privacy`, `/legal/terms`, `/legal/support` (templates in `apps/api/legal/`, filled from `COMPANY_NAME`, `CONTACT_EMAIL`, `LEGAL_EFFECTIVE_DATE`). They describe what the app actually does: Gemini moderation, first-party ads with per-account counts, strikes, deletion and export. The support page includes a web deletion request for Google Play.
+- [x] Sign-up links the Terms and Privacy Policy; the app's Privacy and Help screens open these pages (the third-party template and help-site links are gone). Privacy screen adds "Ads without tracking" and "Your data, your call".
+- [x] **`docs/store-submission.md`**: age rating (18+), Apple 1.2 checklist mapped to features, App Privacy label, Google Play content rating, Data safety form, URLs to enter, reviewer demo account.
+- **Launch checklist:**
+  - [ ] **You:** set `COMPANY_NAME` and `CONTACT_EMAIL`; have the Privacy Policy and Terms reviewed by someone qualified (they're drafts).
+  - [ ] **You:** rotate `JWT_SECRET` and the database password (the old `backend/.env` is in git history).
+  - [ ] Upgrade to Expo SDK 57 (`expo@57.0.9` or later). `expo-doctor` flags a Hermes memory regression in SDK 56 that 57 fixes. Run `npx expo install expo@^57 --fix` in `apps/mobile`, then rebuild and retest. Kept as a separate step (it touches every Expo package).
+  - [ ] **You:** switch `GEMINI_API_KEY` to a paid-tier key (§3.1).
+  - [ ] **You:** native speakers review the Spanish, Arabic and Urdu translations.
+  - [ ] **You:** host the api over HTTPS on a real domain; create the reviewer demo account.
+- Known gap: photos uploaded but never sent aren't linked to an account, so deletion can't find them. Clean up unreferenced files in `uploads/` with a periodic job (add to Phase 5d).
 
-### Phase 5b: Compliance before store submission
+### Phase 5c: Admin and safety follow-ups (done 2026-12-06)
 
-- In-app **account deletion** (Apple requirement), removing or anonymizing the user's messages.
-- **Data export** (GDPR): a download of the user's profile and messages.
-- Terms of service and privacy policy pages, linked from signup.
-- App Store / Play Store age rating 18+ and content declarations.
+Leftovers from Phase 5. Schema changes are in the `phase_5c` migration (`User.twoFactor*`, `Device`/`UserDevice`, `Room.sponsor*`).
 
-### Phase 6: AI learning features
+1. [x] **Two-factor sign-in for admins.** A time-based code (authenticator app) on top of the password for ADMIN accounts only, since an admin account can ban anyone. Recovery codes, and a `set-role`-style script to reset 2FA. Done: password sign-in gives a token that only reaches `/api/admin/2fa*`; the admin panel sets up TOTP (setup key plus `otpauth://` link, no QR library), shows 10 single-use recovery codes once, and asks for a code on every sign-in. Secrets are AES-GCM encrypted (`TWO_FACTOR_KEY`), codes can't be replayed, 5 wrong codes lock for 15 minutes. `npm run reset-2fa -w @chatflow/api -- <email>`.
+2. [x] **Live updates for restored messages.** When a review is approved or reports are dismissed, push the message into rooms that are open right now (a `message-restored` socket event in `packages/shared/src/socket.ts`), placed by its original time. Today it appears on the next load.
+3. [x] **Pagination.** Admin lists stop at 100 rows (200 for the audit log). Add cursor-based "Load more" to users, rooms, reviews, reports and the audit log, plus room history in the app.
+4. [x] **Strike limits in Settings.** Move `MODERATION` (mute/suspend thresholds, durations, strike expiry, new-account days, rate limits) into `AppConfig`, editable on the admin Settings page with sensible minimums. Done: `AppConfig.data.moderationPolicy` over `DEFAULT_MODERATION_POLICY` (`config.ts`); ranges in the shared `MODERATION_POLICY_RANGES`, plus mute < suspend < suspend-until-reviewed. The Settings page has Strikes and Spam and reports sections and checks before saving. Changes apply to the next strike (existing strikes keep their expiry, current mutes their end time).
+5. [x] **Device bans.** Done with `expo-application` (approved): the app sends the Android ID or iOS identifierForVendor (a stored random id on web) as `X-Device-Id`/`X-Device-Platform` and in the socket handshake (`services/device.ts`). The api stores only a SHA-256 hash (`services/devices.ts`) and refuses a banned device at register, sign-in, every authenticated request and socket connect (`DEVICE_BANNED`, which signs the app out). The admin user page lists devices with the other accounts seen on each, and bans or unbans them (audit-logged; devices used by an admin can't be banned; banning disconnects the device's sockets). Account deletion removes device links and unbanned orphan devices; bans survive. Export includes devices. Privacy policy and store forms updated. Known limits: the header is optional (the admin panel and older builds don't send it), so a custom client can omit it; iOS identifierForVendor resets once every app from us is uninstalled.
+6. [x] **False reports.** Track how often each member's reports are dismissed. Repeated false reports lower that reporter's weight toward auto-hiding, and admins see a "reports dismissed" count on the user page. Done (`services/reports.ts`, no schema change): from 3 dismissed reports, and more dismissed than upheld, a report counts 0.5 toward `hideAtReports`; from 5 dismissed, and 3 or more per upheld, it counts 0. Reports still reach the queue. The user page shows upheld and dismissed counts and the current weight.
+7. [x] **Sponsored rooms.** Rooms run by a paying partner (for example "Spanish Conversation Hour, hosted by X Academy"): `Room.sponsor` (name, logo, link) set from the admin Rooms page, a "Sponsored" label in room lists and the chat header, and tracking like ads. Sold alongside banner ads (§3.3). Done without a logo (name and https link only): set on the admin Rooms page, which shows tap counts. Room cards show "Sponsored · name"; the chat screen has a strip under the header that opens the link (`RoomSponsorStrip`). Taps are a plain per-room counter (`POST /api/rooms/:id/sponsor-click`, once per member, room and hour, no per-member record). Sponsored labels show even with ads switched off. Privacy policy and Terms mention them. Later: partner logo, impressions.
 
-- **Tap to translate:** into the viewer's native language, private, cached in a `MessageTranslation` table (`messageId`, `language`, `text`).
-- **Check before sending:** a button in `ChatInput` returns a private corrected version with a short explanation. The user chooses to use it or ignore it.
-- **Explain:** grammar and idiom explanation of a message, given in the viewer's native language.
-- **AI room host:** daily conversation prompts per room, and a nudge when a room has been quiet for N hours. It posts as a clearly labeled bot user.
-- Daily per-user quotas for AI features, controlled by metadata config.
+### Phase 5d: App polish and tech debt (done 2026-12-06)
+
+Leftovers from Phases 1, 1b, 3 and the monorepo move.
+
+**Fix first:**
+- [x] **"Live now" is always empty.** Presence now lives in `services/presence.ts` (distinct people per room, not sockets) and fills `Room.online` in every room response. The dead `online`/`lastActive` columns are gone; `Room.lastMessageAt` (backfilled from messages) sorts rooms by activity (§3.4) and shows on room cards. The Rooms tab refreshes when you return to it. Room previews no longer store English text: photo-only messages show a translated "Photo", and new rooms show their description.
+
+**Rooms and languages:**
+- [x] Level filter on the Rooms tab: Beginner, Intermediate, Advanced pills (tap again to clear). A learner level also matches "All levels" rooms.
+- [x] A level for each learning language (`User.learningLevels`, set on the languages screen). "For you" shows each learning language at your level plus all-levels rooms; languages without a level match any. Included in the data export.
+- [x] Nastaliq font for Urdu: Noto Nastaliq Urdu 4.000 (OFL, Regular and Bold, `assets/fonts/` with its license) embedded by the `expo-font` plugin. `textScriptStyle()` applies it, with taller line height, only to text containing Urdu-only letters, so Arabic and Farsi keep Naskh. Used for messages, quotes, previews, room names and the message input. Not in Expo Go (fonts embed at build time). The Urdu interface itself still uses the system font.
+
+**Interface translation:**
+- [x] French, Hindi, Farsi (right-to-left) and Turkish, added to `UI_LANGUAGES` and `supportedLocales`. Drafts: native speakers should review them with the others.
+- [x] Plural forms via i18next (`_one`, Arabic's `_zero`/`_two`/`_few`/`_many`) for online counts, durations and strike rules. `i18n/plurals.ts` installs CLDR rules for the interface languages only if Hermes lacks `Intl.PluralRules` (both paths give the same output).
+- [x] The standing screen's strike rules and the new-account block reasons now use the live policy from `/api/meta` (they were hard-coded to 3/24 h/4/7 days/5 and 3 days, which Phase 5c made editable). Unused `nowMuted`, `nowSuspended` and `moderation.warning` strings removed.
+- [x] Automatic restart after switching to or from an RTL language: the alert offers "Restart now", which calls `reloadAppAsync` from the `expo` package (works in release builds). `expo-updates` (approved) wasn't needed, so it wasn't added.
+
+**Chat:**
+- [x] Copy in the message menu (`expo-clipboard`).
+- [x] Native context menus for messages with `zeego` 3.0.6, plus `@react-native-menu/menu` 1.2.2 and `react-native-ios-context-menu` 3.2.1 / `react-native-ios-utilities` 5.2.0. zeego pins 3.1.0 / 5.1.2, but those need the `RCT-Folly` pod React Native 0.85 no longer has, so the app uses the newer releases; npm still installs zeego's pinned copies at the root, and `apps/mobile/metro.config.js` points zeego's imports at the app's copies so JS and native match (remove that when zeego widens its peer ranges): Reply, Copy, Report…, Block. Report opens the report form directly. The sheet stays for the report form and as the screen-reader route. Message text is no longer `selectable` (Copy replaces it).
+
+**Code health:**
+- [x] Unsent uploads: `services/uploadsCleanup.ts` deletes files in `uploads/` that no message or ad references, once they're a day old; runs a minute after start and every 6 hours.
+- [x] The api's Socket.IO server is typed with the shared events; message payloads send ISO dates (`serializeMessage` returns the shared `Message`), standings go out via `standingPayload()`.
+- [x] One TypeScript (6.0.3) everywhere. The api and shared use `module`/`moduleResolution: NodeNext` (still CommonJS output). Shared's `exports` now has a `require` branch so the api reads `dist/` while Metro (`react-native`) and Vite keep reading `src/`.
+
+### Phase 6: AI learning features (done 2026-12-07, except the items marked **You**)
+
+All AI calls go through `services/ai.ts` (`translate`, `explain`, `correct`, `hostPrompt` next to moderation). `GEMINI_TUTOR_MODEL` can pick a different model for these (defaults to `GEMINI_MODEL`); they wait up to 15 s.
+
+- [x] **Translate:** long-press a message, then Translate. The translation shows under the original in the bubble (Hide translation to remove it). Into the viewer's first native language. Cached per message and language in `MessageAiText` (deleted with the message), so it's generated once and repeat requests are free.
+- [x] **Explain:** long-press, then Explain. Meaning plus grammar, vocabulary and idioms, written in the viewer's native language for a learner of the room's language, in a sheet. Cached the same way (so not tailored to each viewer's level).
+- [x] **Check before sending:** a sparkles button inside the message field (when there's text) returns a corrected version and a short explanation; "Use this" replaces the draft, "Keep mine" closes. Uses the room's language and the member's level there. Not stored.
+- [x] **Daily quotas** per member and feature (`AiUsage`, UTC days), editable on the admin Settings page (`aiQuotas`, 0–500; defaults 30 translations, 20 explanations, 20 checks). Only real AI calls count. Errors `AI_DISABLED`, `AI_UNAVAILABLE`, `AI_QUOTA_REACHED`. The three feature flags (Settings) switch each feature on; all start off.
+- [x] **AI room host** (`services/aiHost.ts`): a bot account ("ChatFlow host", `User.isBot`, can't sign in) shown with an "AI" badge and a translated name. Checks every 15 minutes and posts one conversation starter (in the room's language, with the members' language in parentheses) when a room has had no messages for `aiHost.quietHours` (default 6) but someone posted in the last 14 days; at most once per room per 24 hours, 20 rooms per check. Off by default (Settings), and can be switched off per room (Rooms page, `Room.aiHostEnabled`). Host posts don't change the room preview or activity sort. Members can report host messages (moderators remove them; no strikes for a bot), but can't block the host. Hidden from the admin user list and counts.
+- [x] Privacy Policy (AI learning features section, usage counts), Terms (AI features can be wrong), in-app Privacy and Help screens, data export (`aiUsage`), store review notes. Strings in all eight languages.
+- Verified with a scripted run against the dev database using a stand-in AI provider (flags, missing provider, cache, quotas, correction, host rules); not yet with a real Gemini key.
+- [ ] **You:** set `GEMINI_API_KEY` (paid tier, §3.1) and run the quality test from §3.1 on translation, explanation and correction before switching the flags on.
+- Later: per-viewer explanations by level, a "regenerate" option, and room creators switching the host off for their own rooms.
 
 ### Phase 7: Later
 
@@ -324,7 +380,7 @@ Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma
 - Saved vocabulary and flashcards from chat messages.
 - Streaks and XP for messages written in the target language.
 - Voice messages and pronunciation feedback.
-- Exchange-room matching (pairing an Urdu→Spanish room with a Spanish→Urdu room).
+- Exchange rooms: an `EXCHANGE` room type where both languages are practiced, and matching that pairs an Urdu→Spanish room with a Spanish→Urdu one.
 - Age verification, if minors ever become a target market.
 
 ---
@@ -333,6 +389,6 @@ Until this exists, Phase 2–3 reviews can be done in Prisma Studio (`npx prisma
 
 - ~~Admin panel stack~~: decided. Vite + React + TypeScript in `apps/admin`, part of the monorepo.
 - ~~Launch languages~~: decided. Pairs are open and the list is in §3.4.
-- **Strike numbers:** confirm the thresholds and the 90-day expiry.
-- **New dependencies:** Gemini is called with plain `fetch` (no SDK), and the rate limits are in-memory (no package). Still open: a Nastaliq font, and `expo-updates` for an in-app restart after switching to or from an RTL language.
-- **Privacy screen:** update `app/privacy.tsx` to say that messages are processed by an AI provider for moderation and translation.
+- ~~Strike numbers~~: decided. the account will be banned on the 5th strike and if no new strikes are added for 90 days then the strikes are removed.
+- **New dependencies:** decided in Phases 5c/5d: `expo-application`, `expo-clipboard`, `zeego` (+ peers) and the Nastaliq font added; `expo-updates` not needed.
+- ~~Privacy screen~~: done in Phase 1b, updated in Phase 6 for translation, explanation and checks.

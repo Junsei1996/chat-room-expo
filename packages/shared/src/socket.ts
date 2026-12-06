@@ -31,4 +31,6 @@ export type ServerToClientEvents = {
   "account-status": (payload: Standing) => void;
   /** A message was hidden after reports; remove it (its sender keeps it, marked hidden). */
   "message-hidden": (payload: { roomId: string; messageId: string }) => void;
+  /** A moderator restored a blocked or hidden message; insert it at its original time. */
+  "message-restored": (message: Message) => void;
 };

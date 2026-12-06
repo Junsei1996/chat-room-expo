@@ -1,9 +1,10 @@
 import { FLAG_REASONS } from "@chatflow/shared";
 import { Prisma } from "@prisma/client";
 import { Request, Response } from "express";
-import { MODERATION } from "../config";
 import { prisma } from "../prisma";
 import { canAccessRoom } from "../services/access";
+import { getModerationPolicy } from "../services/meta";
+import { weightedOpenReports } from "../services/reports";
 import { getIo } from "../socket";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -11,11 +12,11 @@ const HOUR_MS = 60 * 60 * 1000;
 // Recent report times per user, for the report rate limit.
 const recentFlags = new Map<string, number[]>();
 
-function tooManyFlags(userId: string) {
+function tooManyFlags(userId: string, perHour: number) {
   const now = Date.now();
   const recent = (recentFlags.get(userId) ?? []).filter((time) => now - time < HOUR_MS);
   recentFlags.set(userId, recent);
-  if (recent.length >= MODERATION.flagsPerHour) return true;
+  if (recent.length >= perHour) return true;
   recent.push(now);
   return false;
 }
@@ -63,7 +64,12 @@ export async function flagMessage(req: Request, res: Response) {
 
   const message = await prisma.message.findUnique({
     where: { id: String(req.params.id) },
-    select: { id: true, senderId: true, status: true, room: { select: { id: true, privacy: true } } },
+    select: {
+      id: true,
+      senderId: true,
+      status: true,
+      room: { select: { id: true, privacy: true } },
+    },
   });
   // Messages the reporter can't see look the same as missing ones.
   if (!message || message.status !== "SENT" || !(await canAccessRoom(userId, message.room))) {
@@ -72,7 +78,8 @@ export async function flagMessage(req: Request, res: Response) {
   if (message.senderId === userId) {
     return res.status(400).json({ error: "You can't report your own message", code: "CANNOT_FLAG_OWN" });
   }
-  if (tooManyFlags(userId)) {
+  const policy = await getModerationPolicy();
+  if (tooManyFlags(userId, policy.reportsPerHour)) {
     return res.status(429).json({ error: "Too many reports", code: "RATE_LIMITED" });
   }
 
@@ -85,9 +92,9 @@ export async function flagMessage(req: Request, res: Response) {
     throw error;
   }
 
-  const openFlags = await prisma.flag.count({ where: { messageId: message.id, status: "OPEN" } });
+  // Reports from members whose reports are often dismissed count for less (services/reports.ts).
   let hidden = false;
-  if (openFlags >= MODERATION.hideAtFlags) {
+  if ((await weightedOpenReports(message.id)) >= policy.hideAtReports) {
     const updated = await prisma.message.updateMany({
       where: { id: message.id, status: "SENT" },
       data: { status: "HIDDEN" },

@@ -43,7 +43,10 @@
       "emailInvalid": "Introduce un correo electrónico válido.",
       "ageConfirm": "Confirmo que tengo 18 años o más. Esta app es solo para adultos.",
       "ageConfirmA11y": "Confirmo que tengo 18 años o más",
-      "error": "No se pudo completar el registro. Revisa los datos."
+      "error": "No se pudo completar el registro. Revisa los datos.",
+      "legal": "Al crear una cuenta, aceptas los Términos del servicio y la Política de privacidad.",
+      "terms": "Términos del servicio",
+      "privacy": "Política de privacidad"
     },
     "strength": {
       "0": "Muy corta",
@@ -58,6 +61,12 @@
     "INTERMEDIATE": "Intermedio",
     "ADVANCED": "Avanzado",
     "MIXED": "Todos los niveles"
+  },
+  "durations": {
+    "hours": "{{count}} horas",
+    "hours_one": "{{count}} hora",
+    "days": "{{count}} días",
+    "days_one": "{{count}} día"
   },
   "pair": {
     "short": "{{base}} → {{target}}",
@@ -77,7 +86,9 @@
     "remove": "Quitar {{language}}",
     "addTo": "Añadir un idioma a “{{section}}”",
     "needBoth": "Elige al menos un idioma que hablas y uno que estás aprendiendo.",
-    "saveError": "No se pudieron guardar tus idiomas. Inténtalo de nuevo."
+    "saveError": "No se pudieron guardar tus idiomas. Inténtalo de nuevo.",
+    "levelTitle": "Tu nivel",
+    "levelHint": "“Para ti” sugiere salas de tu nivel en cada idioma, además de salas para todos los niveles."
   },
   "picker": {
     "speakTitle": "Idiomas que hablas",
@@ -103,6 +114,7 @@
     "liveNow": "En vivo",
     "hereNow": "{{count}} aquí ahora",
     "liveA11y": "{{name}}, {{count}} conectados ahora",
+    "liveA11y_one": "{{name}}, {{count}} conectado ahora",
     "results": "Resultados",
     "forYouTitle": "Salas para ti",
     "allTitle": "Todas las salas",
@@ -112,12 +124,18 @@
     "noRoomsForYou": "Todavía no hay salas para tus idiomas",
     "noMatchHint": "Prueba otra búsqueda o mira en Todas las salas.",
     "startHint": "Crea una y otras personas que aprenden el mismo idioma podrán encontrarla.",
-    "createRoom": "Crear una sala"
+    "createRoom": "Crear una sala",
+    "levelFilter": "Filtrar por nivel",
+    "noLevelHint": "Todavía no hay salas de este nivel. También se incluyen las salas para todos los niveles.",
+    "clearFilters": "Quitar filtros"
   },
   "roomCard": {
     "online": "{{count}} conectados",
+    "online_one": "{{count}} conectado",
     "a11y": "{{name}}, {{pair}}, {{count}} conectados",
-    "hint": "Abre la sala de chat"
+    "a11y_one": "{{name}}, {{pair}}, {{count}} conectado",
+    "hint": "Abre la sala de chat",
+    "photo": "Foto"
   },
   "create": {
     "title": "Nueva sala",
@@ -170,6 +188,7 @@
     "back": "Atrás",
     "share": "Compartir código de sala",
     "online": "{{count}} conectados",
+    "online_one": "{{count}} conectado",
     "quiet": "tranquila",
     "notFound": "Sala no encontrada",
     "notFoundHint": "Puede que la hayan eliminado o que el enlace no sea válido.",
@@ -193,7 +212,10 @@
     "send": "Enviar mensaje",
     "mutedUntil": "Estás silenciado hasta {{time}}. Aún puedes leer los mensajes.",
     "muted": "Estás silenciado. Aún puedes leer los mensajes.",
-    "mutedPlaceholder": "Ahora no puedes enviar mensajes"
+    "mutedPlaceholder": "Ahora no puedes enviar mensajes",
+    "closed": "Un moderador cerró esta sala. Aún puedes leer los mensajes anteriores.",
+    "closedPlaceholder": "Las salas cerradas son de solo lectura",
+    "copied": "Copiado"
   },
   "status": {
     "sending": "Enviando",
@@ -216,9 +238,6 @@
     "reviewApproved": "Un moderador restauró este mensaje y retiró la advertencia.",
     "reviewRejected": "Un moderador revisó este mensaje y mantuvo el bloqueo.",
     "reviewError": "No se pudo pedir la revisión. Inténtalo de nuevo.",
-    "warning": "Atención: tienes {{count}} de {{limit}} advertencias. Más advertencias llevan a un silencio o una suspensión.",
-    "nowMuted": "Te han silenciado 24 horas tras varias advertencias.",
-    "nowSuspended": "Tu cuenta ha sido suspendida.",
     "reasons": {
       "CONTACT_INFO": "No se permite compartir datos de contacto (teléfonos, correos, redes sociales o usuarios de mensajería). Mantén las conversaciones en la sala.",
       "HARASSMENT": "Este mensaje parece acoso o un ataque personal.",
@@ -227,14 +246,15 @@
       "VIOLENCE": "No se permiten amenazas ni contenido violento.",
       "SCAM": "Este mensaje parece spam o una estafa.",
       "CHILD_SAFETY": "Este mensaje infringe nuestras normas de protección infantil.",
-      "NEW_ACCOUNT_LINK": "Las cuentas nuevas no pueden compartir enlaces durante sus primeros 3 días.",
-      "NEW_ACCOUNT_IMAGE": "Las cuentas nuevas no pueden compartir fotos durante sus primeros 3 días.",
+      "NEW_ACCOUNT_LINK": "Las cuentas nuevas no pueden compartir enlaces durante sus primeros {{duration}}.",
+      "NEW_ACCOUNT_IMAGE": "Las cuentas nuevas no pueden compartir fotos durante sus primeros {{duration}}.",
       "OTHER": "Este mensaje infringe las normas de la sala."
     }
   },
   "standing": {
     "title": "Estado de la cuenta",
-    "subtitle": "Los mensajes que incumplen las normas suman advertencias. Las advertencias caducan a los {{days}} días.",
+    "subtitle": "Los mensajes que incumplen las normas suman advertencias. Las advertencias caducan a los {{count}} días.",
+    "subtitle_one": "Los mensajes que incumplen las normas suman advertencias. Las advertencias caducan al cabo de {{count}} día.",
     "statusTitle": "Estado",
     "ACTIVE": "Cuenta en regla",
     "MUTED": "Silenciada",
@@ -244,11 +264,13 @@
     "activeStrikes": "Advertencias activas",
     "strikeCount": "{{count}} de {{limit}}",
     "rulesTitle": "Cómo funcionan las advertencias",
-    "rule1": "1–2 advertencias: un aviso.",
-    "rule2": "3 advertencias: silenciado 24 horas. Aún puedes leer.",
-    "rule3": "4 advertencias: suspendido 7 días.",
-    "rule4": "5 advertencias: suspendido hasta que un moderador revise la cuenta.",
-    "rule5": "Si una revisión determina que el bloqueo fue un error, se retira la advertencia.",
+    "ruleWarning": "Hasta {{count}} advertencias: un aviso.",
+    "ruleWarning_one": "{{count}} advertencia: un aviso.",
+    "ruleMute": "{{count}} advertencias: silenciado durante {{duration}}. Aún puedes leer.",
+    "ruleMute_one": "{{count}} advertencia: silenciado durante {{duration}}. Aún puedes leer.",
+    "ruleSuspend": "{{count}} advertencias: suspendido durante {{duration}}.",
+    "ruleReview": "{{count}} advertencias: suspendido hasta que un moderador revise la cuenta.",
+    "ruleMistake": "Si una revisión determina que el bloqueo fue un error, se retira la advertencia.",
     "history": "Advertencias",
     "noStrikes": "Sin advertencias. Gracias por mantener las salas agradables.",
     "expires": "Caduca el {{date}}",
@@ -277,7 +299,11 @@
     "signOut": "Cerrar sesión",
     "signOutTitle": "¿Cerrar sesión?",
     "signOutBody": "Tendrás que volver a iniciar sesión para ver tus salas.",
-    "blocked": "Personas bloqueadas"
+    "blocked": "Personas bloqueadas",
+    "download": "Descargar mis datos",
+    "downloadHint": "Una copia de todo lo que guardamos sobre ti",
+    "downloadError": "No se pudo preparar la descarga. Inténtalo de nuevo.",
+    "deleteAccount": "Eliminar cuenta"
   },
   "appLanguage": {
     "title": "Idioma de la app",
@@ -285,7 +311,10 @@
     "system": "Idioma del dispositivo",
     "systemHint": "Ahora: {{language}}",
     "restartTitle": "Reinicia para terminar",
-    "restartBody": "Cierra y vuelve a abrir la app para cambiar la dirección del diseño."
+    "restartBody": "ChatFlow necesita reiniciarse para cambiar la dirección del diseño.",
+    "restartNow": "Reiniciar ahora",
+    "restartLater": "Más tarde",
+    "restartManual": "Cierra y vuelve a abrir la app para cambiar la dirección del diseño."
   },
   "themeScreen": {
     "title": "Tema",
@@ -321,9 +350,13 @@
     "noDmTitle": "Sin mensajes privados",
     "noDmBody": "Todo ocurre en salas de grupo, así que nadie puede escribirte en privado.",
     "aiTitle": "Moderación con IA",
-    "aiBody": "Un servicio de IA (Google Gemini) revisa los mensajes y las fotos antes de que los vean los demás, para mantener las salas seguras.",
+    "aiBody": "Los mensajes y las fotos se revisan con un servicio de IA (Google Gemini) antes de que otros los vean, para mantener las salas seguras. Cuando pides traducir o explicar un mensaje, o revisar un borrador, ese texto se envía al mismo servicio.",
     "minimalTitle": "Solo lo necesario",
-    "minimalBody": "Guardamos tu nombre, correo, idiomas y los mensajes e imágenes que envías en las salas."
+    "minimalBody": "Guardamos tu nombre, correo, idiomas y los mensajes e imágenes que envías en las salas.",
+    "adsTitle": "Anuncios sin rastreo",
+    "adsBody": "Los anuncios se venden directamente a los anunciantes. Contamos las vistas y los toques en tu cuenta, y nunca usamos redes publicitarias ni te rastreamos en otras apps.",
+    "controlTitle": "Tus datos, tu decisión",
+    "controlBody": "Descarga una copia de tus datos o elimina tu cuenta cuando quieras desde Perfil."
   },
   "help": {
     "title": "Ayuda",
@@ -338,7 +371,9 @@
     "blockedTitle": "¿Por qué se bloqueó mi mensaje?",
     "blockedBody": "Los mensajes se revisan antes de que los vean los demás. Toca el icono de bloqueo para ver el motivo y pide una revisión si crees que es un error.",
     "offlineTitle": "¿No llegan los mensajes?",
-    "offlineBody": "Comprueba que tienes conexión. ChatFlow se reconecta automáticamente cuando vuelve la conexión."
+    "offlineBody": "Comprueba que tienes conexión. ChatFlow se reconecta automáticamente cuando vuelve la conexión.",
+    "aiTitle": "Traducir, explicar y revisar",
+    "aiBody": "Mantén pulsado un mensaje para traducirlo a tu idioma o pedir una explicación. Toca los destellos en el campo de mensaje para revisar tu borrador antes de enviarlo. Cada función tiene un límite diario."
   },
   "errors": {
     "SERVER_ERROR": "Algo salió mal. Inténtalo de nuevo.",
@@ -381,7 +416,16 @@
     "CANNOT_FLAG_OWN": "No puedes denunciar tu propio mensaje.",
     "INVALID_REASON": "Elige un motivo.",
     "CANNOT_BLOCK_SELF": "No puedes bloquearte a ti mismo.",
-    "USER_NOT_FOUND": "No se encontró a esa persona."
+    "USER_NOT_FOUND": "No se encontró a esa persona.",
+    "ROOM_CLOSED": "Esta sala está cerrada.",
+    "ADMIN_ACCOUNT": "Las cuentas de administrador no se pueden eliminar desde la app. Pide a otro administrador que quite tu rol primero.",
+    "TWO_FACTOR_REQUIRED": "Esto requiere verificación en dos pasos. Usa el panel de administración.",
+    "INVALID_TWO_FACTOR_CODE": "Ese código no es correcto.",
+    "DEVICE_BANNED": "Este dispositivo ya no puede usarse con ChatFlow por infracciones repetidas de las normas.",
+    "AI_DISABLED": "Esta función está desactivada en este momento.",
+    "AI_UNAVAILABLE": "El asistente de IA no está disponible ahora. Inténtalo de nuevo en un momento.",
+    "AI_QUOTA_REACHED": "Has alcanzado el límite de hoy para esto. Se reinicia a medianoche (UTC).",
+    "CANNOT_ACT_ON_BOT": "No se puede bloquear al anfitrión de IA. Denuncia el mensaje en su lugar."
   },
   "languageNames": {
     "en": "Inglés",
@@ -423,7 +467,11 @@
     "reply": "Responder",
     "report": "Denunciar",
     "block": "Bloquear a {{name}}",
-    "unavailable": "Todavía no hay acciones para este mensaje."
+    "unavailable": "Todavía no hay acciones para este mensaje.",
+    "copy": "Copiar",
+    "translate": "Traducir",
+    "hideTranslation": "Ocultar traducción",
+    "explain": "Explicar"
   },
   "reply": {
     "replyingTo": "Respondiendo a {{name}}",
@@ -472,10 +520,40 @@
     "title": "Mensaje oculto",
     "body": "Otros miembros denunciaron este mensaje, así que está oculto hasta que un moderador lo revise. Esto no suma una advertencia."
   },
+  "translation": {
+    "label": "Traducción",
+    "working": "Traduciendo…"
+  },
+  "explain": {
+    "title": "Explicación"
+  },
+  "check": {
+    "button": "Revisar mi mensaje",
+    "title": "Revisar antes de enviar",
+    "yourDraft": "Tu mensaje",
+    "suggestion": "Sugerencia",
+    "use": "Usar esta",
+    "keep": "Mantener la mía",
+    "noChanges": "Se ve bien. No hay nada que corregir."
+  },
+  "ai": {
+    "thinking": "Pensando…",
+    "disclaimer": "La IA puede equivocarse.",
+    "remaining": "Te quedan {{count}} hoy.",
+    "remaining_one": "Te queda {{count}} hoy.",
+    "error": "No se pudo obtener una respuesta. Inténtalo de nuevo."
+  },
+  "aiHost": {
+    "name": "Anfitrión de ChatFlow",
+    "badge": "IA"
+  },
   "ads": {
     "sponsored": "Patrocinado",
     "a11y": "Patrocinado por {{advertiser}}: {{title}}. Se abre en el navegador.",
-    "dismiss": "Ahora no"
+    "dismiss": "Ahora no",
+    "roomHost": "Organizada por {{name}}",
+    "roomA11y": "Sala patrocinada, organizada por {{name}}. Abre su sitio web.",
+    "roomCardA11y": "patrocinada por {{name}}"
   },
   "maintenance": {
     "title": "Volvemos enseguida",
@@ -487,5 +565,27 @@
     "body": "Esta versión de ChatFlow ya no es compatible. Actualiza para seguir chateando.",
     "button": "Actualizar ahora",
     "noLink": "Actualiza la app desde App Store o Google Play."
+  },
+  "deleteAccount": {
+    "title": "Eliminar cuenta",
+    "subtitle": "Esto elimina tu cuenta de forma permanente. No se puede deshacer.",
+    "whatGoes": "Qué se elimina",
+    "items": {
+      "profile": "Tu perfil, correo e idiomas",
+      "messages": "Todos los mensajes y fotos que enviaste, en todas las salas",
+      "safety": "Tus denuncias, bloqueos, advertencias y solicitudes de revisión",
+      "rooms": "Tus membresías de salas (las salas que creaste siguen para los demás miembros)"
+    },
+    "adsNote": "Las vistas y toques de anuncios solo se conservan como totales anónimos.",
+    "downloadFirst": "Descargar mis datos primero",
+    "passwordLabel": "Escribe tu contraseña para confirmar",
+    "passwordRequired": "Escribe tu contraseña para confirmar.",
+    "confirm": "Eliminar mi cuenta",
+    "confirmTitle": "¿Eliminar tu cuenta?",
+    "confirmBody": "Tu cuenta y todo su contenido se eliminarán de forma permanente.",
+    "wrongPassword": "La contraseña no es correcta.",
+    "error": "No se pudo eliminar tu cuenta. Inténtalo de nuevo.",
+    "doneTitle": "Cuenta eliminada",
+    "doneBody": "Tu cuenta y tus datos se han eliminado."
   }
 }

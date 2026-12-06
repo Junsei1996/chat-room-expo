@@ -2,6 +2,7 @@ import type { ClientToServerEvents, ServerToClientEvents } from "@chatflow/share
 import { io, type Socket } from "socket.io-client";
 
 import { API_BASE_URL } from "@/services/api";
+import { getDeviceIdentity } from "@/services/device";
 
 export type { SendMessagePayload, SendMessageResult } from "@chatflow/shared";
 
@@ -17,7 +18,13 @@ export function getSocket(token: string) {
   currentToken = token;
   socket = io(API_BASE_URL, {
     transports: ["websocket"],
-    auth: { token },
+    // A function, so the device id (read asynchronously) is included on every (re)connect.
+    auth: (send) => {
+      getDeviceIdentity().then(
+        ({ deviceId, platform }) => send({ token, deviceId, platform }),
+        () => send({ token }),
+      );
+    },
   });
 
   return socket;

@@ -1,8 +1,12 @@
+import bcrypt from "bcryptjs";
 import { Request, Response } from "express";
-import { parseLanguageList } from "../languages";
-import { MODERATION } from "../config";
+import { parseLanguageList, parseLearningLevels } from "../languages";
 import { prisma } from "../prisma";
+import { buildAccountExport, deleteAccount } from "../services/account";
+import { signExportToken, verifyExportToken } from "../services/access";
+import { getModerationPolicy } from "../services/meta";
 import { getStanding } from "../services/strikes";
+import { getIo } from "../socket";
 import { publicUser } from "./authController";
 
 export async function getMe(req: Request, res: Response) {
@@ -13,7 +17,7 @@ export async function getMe(req: Request, res: Response) {
   return res.json(publicUser(user));
 }
 
-/** Replaces the languages the user speaks and is learning. */
+/** Replaces the languages the user speaks and is learning, and the level in each learning language. */
 export async function updateMyLanguages(req: Request, res: Response) {
   const nativeLanguages = parseLanguageList(req.body?.nativeLanguages);
   const learningLanguages = parseLanguageList(req.body?.learningLanguages);
@@ -30,7 +34,11 @@ export async function updateMyLanguages(req: Request, res: Response) {
 
   const user = await prisma.user.update({
     where: { id: req.user!.id },
-    data: { nativeLanguages, learningLanguages },
+    data: {
+      nativeLanguages,
+      learningLanguages,
+      learningLevels: parseLearningLevels(req.body?.learningLevels, learningLanguages),
+    },
   });
   return res.json(publicUser(user));
 }
@@ -46,5 +54,65 @@ export async function getMyStanding(req: Request, res: Response) {
       select: { id: true, category: true, weight: true, createdAt: true, expiresAt: true },
     }),
   ]);
-  return res.json({ ...standing, strikeExpiryDays: MODERATION.strikeExpiryDays, strikes });
+  const { strikeExpiryDays } = await getModerationPolicy();
+  return res.json({ ...standing, strikeExpiryDays, strikes });
+}
+
+// Export links per user per hour, so exports can't be used to hammer the database.
+const EXPORTS_PER_HOUR = 5;
+const recentExports = new Map<string, number[]>();
+
+/** POST /api/me/export: a 10-minute link that downloads the user's data as JSON. */
+export async function createExportLink(req: Request, res: Response) {
+  const userId = req.user!.id;
+  const now = Date.now();
+  const recent = (recentExports.get(userId) ?? []).filter((time) => now - time < 3600_000);
+  if (recent.length >= EXPORTS_PER_HOUR) {
+    recentExports.set(userId, recent);
+    return res.status(429).json({ error: "Too many exports. Try again later.", code: "RATE_LIMITED" });
+  }
+  recentExports.set(userId, [...recent, now]);
+
+  const token = signExportToken(userId);
+  return res.json({ url: `${req.protocol}://${req.get("host")}/api/export/${encodeURIComponent(token)}` });
+}
+
+/** GET /api/export/:token: the download itself (no sign-in header, since it opens in a browser). */
+export async function downloadExport(req: Request, res: Response) {
+  let userId: string;
+  try {
+    userId = verifyExportToken(String(req.params.token));
+  } catch {
+    return res
+      .status(410)
+      .type("text/plain")
+      .send("This download link has expired. Open ChatFlow and choose Download my data again.");
+  }
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } });
+  if (!user) return res.status(404).type("text/plain").send("This account no longer exists.");
+
+  const data = await buildAccountExport(userId);
+  res.set("Cache-Control", "no-store");
+  res.set("Content-Disposition", `attachment; filename="chatflow-data-${new Date().toISOString().slice(0, 10)}.json"`);
+  return res.type("application/json").send(JSON.stringify(data, null, 2));
+}
+
+/** DELETE /api/me  { password }: permanently deletes the account after re-checking the password. */
+export async function deleteMe(req: Request, res: Response) {
+  const userId = req.user!.id;
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) return res.status(404).json({ error: "Account not found", code: "ACCOUNT_NOT_FOUND" });
+
+  if (!password || !(await bcrypt.compare(password, user.password))) {
+    return res.status(400).json({ error: "Wrong password", code: "INVALID_CREDENTIALS" });
+  }
+  // The audit log must keep pointing at real admins.
+  if (user.role === "ADMIN") {
+    return res.status(403).json({ error: "Remove the admin role before deleting this account", code: "ADMIN_ACCOUNT" });
+  }
+
+  await deleteAccount(userId);
+  getIo().in(`user:${userId}`).disconnectSockets(true);
+  return res.status(204).end();
 }

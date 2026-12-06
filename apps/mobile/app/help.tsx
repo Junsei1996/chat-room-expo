@@ -1,18 +1,20 @@
 import { useTranslation } from "react-i18next";
 
 import { InfoScreen } from "@/components/ui/InfoScreen";
-
-const helpUrl = "https://www.helpscout.com/helpu/";
+import { useAppMeta } from "@/context/meta-context";
+import { legalUrl } from "@/services/api";
 
 export default function HelpScreen() {
   const { t } = useTranslation();
+  const { meta } = useAppMeta();
+  const aiOn = meta.features.aiTranslate || meta.features.aiExplain || meta.features.aiCorrect;
 
   return (
     <InfoScreen
       title={t("help.title")}
       subtitle={t("help.subtitle")}
       linkLabel={t("help.link")}
-      url={helpUrl}
+      url={legalUrl("support")}
       items={[
         {
           icon: "keypad-outline",
@@ -32,6 +34,16 @@ export default function HelpScreen() {
           title: t("help.photosTitle"),
           body: t("help.photosBody"),
         },
+        ...(aiOn
+          ? [
+              {
+                icon: "sparkles-outline" as const,
+                color: "#8B5CF6",
+                title: t("help.aiTitle"),
+                body: t("help.aiBody"),
+              },
+            ]
+          : []),
         {
           icon: "ban-outline",
           color: "#E5484D",

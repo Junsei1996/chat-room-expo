@@ -1,54 +1,139 @@
-import { LANGUAGES, type AppMetadata } from "@chatflow/shared";
 import { useEffect, useState } from "react";
 
-import { API_URL, getHealth, getMetadata } from "./api";
+import { adminApi, loadSession, saveSession, setSessionEndedHandler, type Session } from "./api";
+import { ToastProvider } from "./components/ui";
+import { useHashRoute, useResource } from "./lib";
+import { Ads } from "./pages/Ads";
+import { Audit } from "./pages/Audit";
+import { Login } from "./pages/Login";
+import { Overview } from "./pages/Overview";
+import { Reports } from "./pages/Reports";
+import { Reviews } from "./pages/Reviews";
+import { Rooms } from "./pages/Rooms";
+import { Settings } from "./pages/Settings";
+import { Users } from "./pages/Users";
 
-type Status = { state: "loading" } | { state: "ok"; meta: AppMetadata } | { state: "error"; message: string };
-
-/**
- * Placeholder home for the admin panel: confirms the api is reachable and shows the
- * live app settings. Phase 5 adds sign-in, review and report queues, users, rooms, ads and settings.
- */
 export function App() {
-  const [status, setStatus] = useState<Status>({ state: "loading" });
+  const [session, setSession] = useState<Session | null>(loadSession);
 
   useEffect(() => {
-    Promise.all([getHealth(), getMetadata()])
-      .then(([, meta]) => setStatus({ state: "ok", meta }))
-      .catch((error: Error) => setStatus({ state: "error", message: error.message }));
+    // Any request that finds the session expired or no longer admin signs out.
+    setSessionEndedHandler(() => {
+      saveSession(null);
+      setSession(null);
+    });
+    return () => setSessionEndedHandler(null);
   }, []);
 
   return (
-    <main className="page">
-      <header>
-        <p className="eyebrow">ChatFlow</p>
-        <h1>Admin panel</h1>
-        <p className="muted">
-          Moderation, ads and app settings. Connected to <code>{API_URL}</code>.
-        </p>
-      </header>
+    <ToastProvider>
+      {session ? (
+        <Shell
+          session={session}
+          onSignOut={() => {
+            saveSession(null);
+            setSession(null);
+          }}
+        />
+      ) : (
+        <Login
+          onSignedIn={(next) => {
+            saveSession(next);
+            setSession(next);
+          }}
+        />
+      )}
+    </ToastProvider>
+  );
+}
 
-      <section className="card" aria-live="polite">
-        <h2>API</h2>
-        {status.state === "loading" ? <p className="muted">Checking…</p> : null}
-        {status.state === "error" ? (
-          <p className="error">Can&apos;t reach the api: {status.message}. Is it running (`npm run api`)?</p>
-        ) : null}
-        {status.state === "ok" ? (
-          <dl>
-            <dt>Status</dt>
-            <dd className="ok">Online</dd>
-            <dt>Ads</dt>
-            <dd>{status.meta.showAds ? `On (${status.meta.ads.length} live)` : "Off"}</dd>
-            <dt>Maintenance</dt>
-            <dd>{status.meta.maintenance.enabled ? "On" : "Off"}</dd>
-            <dt>Minimum app version</dt>
-            <dd>{status.meta.minSupportedVersion}</dd>
-            <dt>Supported languages</dt>
-            <dd>{LANGUAGES.length}</dd>
-          </dl>
-        ) : null}
-      </section>
-    </main>
+const NAV = [
+  { route: "overview", label: "Overview" },
+  { route: "reviews", label: "Reviews" },
+  { route: "reports", label: "Reports" },
+  { route: "users", label: "Users" },
+  { route: "rooms", label: "Rooms" },
+  { route: "ads", label: "Ads" },
+  { route: "settings", label: "Settings" },
+  { route: "audit", label: "Audit log" },
+] as const;
+
+function Shell({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
+  const route = useHashRoute("overview");
+  // Queue counts for the sidebar, refreshed after decisions and every minute.
+  const overview = useResource(() => adminApi.overview(), []);
+  const settings = useResource(() => adminApi.settings(), []);
+  const { reload } = overview;
+
+  useEffect(() => {
+    const timer = setInterval(reload, 60_000);
+    return () => clearInterval(timer);
+  }, [reload]);
+
+  const counts: Partial<Record<string, number>> = {
+    reviews: overview.data?.pendingReviews,
+    reports: overview.data?.openReports,
+  };
+
+  const page = (() => {
+    switch (route) {
+      case "reviews":
+        return <Reviews onChange={reload} />;
+      case "reports":
+        return <Reports onChange={reload} />;
+      case "users":
+        return <Users />;
+      case "rooms":
+        return <Rooms />;
+      case "ads":
+        return <Ads adsOn={settings.data?.showAds ?? null} />;
+      case "settings":
+        return (
+          <Settings
+            onSaved={() => {
+              settings.reload();
+              reload();
+            }}
+          />
+        );
+      case "audit":
+        return <Audit />;
+      default:
+        return <Overview overview={overview.data} error={overview.error} onRetry={reload} />;
+    }
+  })();
+
+  return (
+    <div className="shell">
+      <nav className="sidebar" aria-label="Admin sections">
+        <p className="brand">
+          ChatFlow <span>admin</span>
+        </p>
+        <ul>
+          {NAV.map((item) => {
+            const count = counts[item.route];
+            return (
+              <li key={item.route}>
+                <a href={`#/${item.route}`} aria-current={route === item.route ? "page" : undefined}>
+                  {item.label}
+                  {count ? (
+                    <span className="count" aria-label={`${count} waiting`}>
+                      {count}
+                    </span>
+                  ) : null}
+                </a>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="account">
+          <p>{session.user.name}</p>
+          <button type="button" className="link" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
+      </nav>
+      <main className="content">{page}</main>
+    </div>
   );
 }

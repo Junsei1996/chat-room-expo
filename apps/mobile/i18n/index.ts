@@ -4,9 +4,15 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { I18nManager } from "react-native";
 
+import { installPluralRulesFallback } from "./plurals";
+
 import ar from "./locales/ar.json";
 import en from "./locales/en.json";
 import es from "./locales/es.json";
+import fa from "./locales/fa.json";
+import fr from "./locales/fr.json";
+import hi from "./locales/hi.json";
+import tr from "./locales/tr.json";
 import ur from "./locales/ur.json";
 
 /** Languages the app's interface is translated into. Add a locale file and an entry here to add one. */
@@ -15,6 +21,10 @@ export const UI_LANGUAGES = [
   { code: "es", nativeName: "Español", rtl: false },
   { code: "ar", nativeName: "العربية", rtl: true },
   { code: "ur", nativeName: "اردو", rtl: true },
+  { code: "fr", nativeName: "Français", rtl: false },
+  { code: "hi", nativeName: "हिन्दी", rtl: false },
+  { code: "fa", nativeName: "فارسی", rtl: true },
+  { code: "tr", nativeName: "Türkçe", rtl: false },
 ] as const;
 
 export type UiLanguage = (typeof UI_LANGUAGES)[number]["code"];
@@ -58,12 +68,19 @@ function syncLayoutDirection(language: UiLanguage) {
   return true;
 }
 
+// Before init: i18next reads Intl.PluralRules to choose `_one` / `_few` / ... keys.
+installPluralRulesFallback();
+
 i18n.use(initReactI18next).init({
   resources: {
     en: { translation: en },
     es: { translation: es },
     ar: { translation: ar },
     ur: { translation: ur },
+    fr: { translation: fr },
+    hi: { translation: hi },
+    fa: { translation: fa },
+    tr: { translation: tr },
   },
   lng: deviceUiLanguage(),
   fallbackLng: "en",

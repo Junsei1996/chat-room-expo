@@ -1,4 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
 import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
@@ -25,7 +26,10 @@ import { IconButton } from "@/components/ui/IconButton";
 import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LiveDot } from "@/components/ui/LiveDot";
 import { MessageActionSheet } from "@/components/ui/MessageActionSheet";
+import { AiSheet, type AiSheetState } from "@/components/ui/AiSheet";
 import { MessageBubble } from "@/components/ui/MessageBubble";
+import type { MessageAction } from "@/components/ui/MessageContextMenu";
+import { RoomSponsorStrip } from "@/components/ui/RoomSponsorStrip";
 import { triggerHaptic } from "@/components/ui/PressableScale";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
@@ -34,6 +38,7 @@ import { useAppMeta } from "@/context/meta-context";
 import { useTheme } from "@/context/theme-context";
 import {
   apiErrorMessage,
+  blockReasonText,
   formatDate,
   formatDateTime,
   levelText,
@@ -41,12 +46,16 @@ import {
 } from "@/i18n/helpers";
 import {
   blockUser,
+  correctDraft,
+  explainMessage,
   flagMessage,
   getBlockedUsers,
   getRoomById,
   getRoomMessages,
+  MESSAGE_PAGE_SIZE,
   getStanding,
   requestReview,
+  translateMessage,
   uploadImage,
   type FlagReason,
   type Message,
@@ -119,6 +128,11 @@ export default function ChatRoomScreen() {
   const { user, token, loading: authLoading, signOutWithNotice } = useAuth();
   const { t } = useTranslation();
   const { meta } = useAppMeta();
+  // Stable, so memoized message bubbles don't re-render on every screen update.
+  const aiFeatures = useMemo(
+    () => ({ canTranslate: meta.features.aiTranslate, canExplain: meta.features.aiExplain }),
+    [meta.features.aiTranslate, meta.features.aiExplain],
+  );
   const { findRoomById } = useChatData();
 
   const contextRoom = findRoomById(roomId);
@@ -136,7 +150,20 @@ export default function ChatRoomScreen() {
   const [standing, setStanding] = useState<Standing | null>(null);
   const [replyingTo, setReplyingTo] = useState<Message | null>(null);
   const [sheetMessage, setSheetMessage] = useState<Message | null>(null);
+  const [sheetStart, setSheetStart] = useState<"actions" | "report">("actions");
+  // Phase 6: translations shown under messages, the explain / check sheet, and a draft being checked.
+  const [translations, setTranslations] = useState<Record<string, string>>({});
+  const translatingRef = useRef(new Set<string>());
+  const [aiSheet, setAiSheet] = useState<
+    | { kind: "explain"; source: { label: string; text: string }; state: AiSheetState }
+    | { kind: "check"; source: { label: string; text: string }; corrected: string; state: AiSheetState }
+    | null
+  >(null);
+  const [checking, setChecking] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  /** Older history exists on the server (the last page was full). */
+  const [hasOlder, setHasOlder] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
   const socketRef = useRef<ReturnType<typeof getSocket> | null>(null);
   const listRef = useRef<FlatList<ListItem>>(null);
   /** People the user blocked; their live messages are dropped. */
@@ -172,6 +199,7 @@ export default function ChatRoomScreen() {
       .then((data) => {
         if (!isMounted) return;
         initialIdsRef.current = new Set(data.map((message) => message.id));
+        setHasOlder(data.length === MESSAGE_PAGE_SIZE);
         setMessages(
           data.map((message) => ({ ...message, isCurrentUser: message.userId === user?.id })),
         );
@@ -249,6 +277,19 @@ export default function ChatRoomScreen() {
       setReplyingTo((current) => (current?.id === payload.messageId ? null : current));
     };
 
+    // A moderator restored a message: put it back at its original time (or un-hide your own copy).
+    const handleMessageRestored = (message: Message) => {
+      if (message.roomId !== roomId || blockedIdsRef.current.has(message.userId)) return;
+      const restored = { ...message, isCurrentUser: message.userId === user?.id };
+      setMessages((current) => {
+        if (current.some((item) => item.id === restored.id)) {
+          return current.map((item) => (item.id === restored.id ? restored : item));
+        }
+        const at = current.findIndex((item) => new Date(item.createdAt) > new Date(restored.createdAt));
+        return at === -1 ? [...current, restored] : [...current.slice(0, at), restored, ...current.slice(at)];
+      });
+    };
+
     const handleRoomPresence = (payload: { roomId: string; onlineCount: number }) => {
       if (payload.roomId === roomId) setOnlineCount(payload.onlineCount);
     };
@@ -257,6 +298,7 @@ export default function ChatRoomScreen() {
     socket.on("room-presence", handleRoomPresence);
     socket.on("account-status", handleAccountStatus);
     socket.on("message-hidden", handleMessageHidden);
+    socket.on("message-restored", handleMessageRestored);
     socket.emit("join-room", { roomId });
 
     return () => {
@@ -264,6 +306,7 @@ export default function ChatRoomScreen() {
       socket.off("room-presence", handleRoomPresence);
       socket.off("account-status", handleAccountStatus);
       socket.off("message-hidden", handleMessageHidden);
+      socket.off("message-restored", handleMessageRestored);
       socket.emit("leave-room", { roomId });
     };
   }, [hasRoom, roomId, token, user?.id, signOutWithNotice]);
@@ -286,7 +329,7 @@ export default function ChatRoomScreen() {
     const reviewStatus = message.moderation?.reviewStatus ?? "NONE";
     const noStrike = category === "NEW_ACCOUNT_LINK" || category === "NEW_ACCOUNT_IMAGE";
     const lines = [
-      t(`moderation.reasons.${category}`, { defaultValue: t("moderation.reasons.OTHER") }),
+      blockReasonText(t, category, meta.moderation.newAccountDays),
       noStrike
         ? t("moderation.noStrike")
         : current
@@ -409,6 +452,7 @@ export default function ChatRoomScreen() {
       id: replyingTo.id,
       userId: replyingTo.userId,
       userName: replyingTo.user.name,
+      ...(replyingTo.user.isBot ? { userIsBot: true } : {}),
       content: replyingTo.content ?? null,
       type: replyingTo.type,
     };
@@ -421,7 +465,87 @@ export default function ChatRoomScreen() {
     setDraft("");
   };
 
-  const handleLongPress = useCallback((message: Message) => setSheetMessage(message), []);
+  const handleLongPress = useCallback((message: Message) => {
+    setSheetStart("actions");
+    setSheetMessage(message);
+  }, []);
+
+  const handleCopy = (message: Message) => {
+    if (!message.content) return;
+    Clipboard.setStringAsync(message.content).then(
+      () => {
+        triggerHaptic("success");
+        setStatusMessage(t("chat.copied"));
+      },
+      () => setStatusMessage(t("common.genericError")),
+    );
+  };
+
+  // --- AI learning features (Phase 6) ---
+
+  const handleTranslate = async (message: Message) => {
+    if (translatingRef.current.has(message.id)) return;
+    translatingRef.current.add(message.id);
+    setStatusMessage(t("translation.working"));
+    // No try/finally: the React Compiler can't compile it yet.
+    try {
+      const result = await translateMessage(message.id);
+      setTranslations((current) => ({ ...current, [message.id]: result.text }));
+      setStatusMessage(result.remaining !== null ? t("ai.remaining", { count: result.remaining }) : null);
+    } catch (err) {
+      triggerHaptic("error");
+      setStatusMessage(apiErrorMessage(t, err, "ai.error"));
+    }
+    translatingRef.current.delete(message.id);
+  };
+
+  const hideTranslation = (message: Message) =>
+    setTranslations((current) => {
+      const next = { ...current };
+      delete next[message.id];
+      return next;
+    });
+
+  const handleExplain = async (message: Message) => {
+    const source = { label: message.user.isBot ? t("aiHost.name") : message.user.name, text: message.content ?? "" };
+    setAiSheet({ kind: "explain", source, state: { status: "loading" } });
+    try {
+      const result = await explainMessage(message.id);
+      setAiSheet((current) =>
+        current?.kind === "explain"
+          ? { ...current, state: { status: "done", body: result.text, remaining: result.remaining } }
+          : current,
+      );
+    } catch (err) {
+      // Read the error outside the updater: the React Compiler can't capture a catch variable in a closure.
+      const errorText = apiErrorMessage(t, err, "ai.error");
+      setAiSheet((current) =>
+        current?.kind === "explain" ? { ...current, state: { status: "error", message: errorText } } : current,
+      );
+    }
+  };
+
+  const handleCheck = async () => {
+    const text = draft.trim();
+    if (!text || checking) return;
+    setChecking(true);
+    try {
+      const result = await correctDraft(roomId, text);
+      triggerHaptic(result.changed ? "selection" : "success");
+      setAiSheet({
+        kind: "check",
+        source: { label: t("check.yourDraft"), text },
+        corrected: result.corrected,
+        state: result.changed
+          ? { status: "done", body: result.explanation, highlight: result.corrected, remaining: result.remaining }
+          : { status: "done", body: t("check.noChanges"), remaining: result.remaining },
+      });
+    } catch (err) {
+      triggerHaptic("error");
+      setStatusMessage(apiErrorMessage(t, err, "ai.error"));
+    }
+    setChecking(false);
+  };
 
   const handleReply = (message: Message) => setReplyingTo(message);
 
@@ -454,6 +578,23 @@ export default function ChatRoomScreen() {
         },
       },
     ]);
+  };
+
+  // A choice from a message's native long-press menu (or the actions sheet). Alerts and
+  // sheets wait for the menu's closing animation, or iOS may refuse to present them.
+  const handleMessageAction = (message: Message, action: MessageAction) => {
+    if (action === "reply") handleReply(message);
+    else if (action === "copy") handleCopy(message);
+    else if (action === "translate") handleTranslate(message);
+    else if (action === "hideTranslation") hideTranslation(message);
+    else if (action === "explain") setTimeout(() => handleExplain(message), 350);
+    else if (action === "block") setTimeout(() => handleBlock(message), 350);
+    else {
+      setTimeout(() => {
+        setSheetStart("report");
+        setSheetMessage(message);
+      }, 350);
+    }
   };
 
   const handleStatusPress = useCallback(
@@ -529,9 +670,8 @@ export default function ChatRoomScreen() {
     } catch (err) {
       triggerHaptic("error");
       setStatusMessage(apiErrorMessage(t, err, "chat.uploadError"));
-    } finally {
-      setUploading(false);
     }
+    setUploading(false);
   };
 
   const handleBack = () => {
@@ -566,6 +706,29 @@ export default function ChatRoomScreen() {
   }, [messages, t]);
 
   const openViewer = useCallback((uri: string) => setViewerUri(uri), []);
+
+  // Scrolling to the top of the (inverted) list loads the previous page of history.
+  const loadOlder = useCallback(async () => {
+    if (!hasOlder || loadingOlder) return;
+    const oldest = messages.find((message) => !message.id.startsWith("local-"));
+    if (!oldest) return;
+    setLoadingOlder(true);
+    try {
+      const older = await getRoomMessages(roomId, oldest.id);
+      for (const message of older) initialIdsRef.current.add(message.id);
+      setHasOlder(older.length === MESSAGE_PAGE_SIZE);
+      setMessages((current) => {
+        const known = new Set(current.map((item) => item.id));
+        const fresh = older
+          .filter((message) => !known.has(message.id))
+          .map((message) => ({ ...message, isCurrentUser: message.userId === user?.id }));
+        return [...fresh, ...current];
+      });
+    } catch {
+      setStatusMessage(t("chat.loadError"));
+    }
+    setLoadingOlder(false);
+  }, [hasOlder, loadingOlder, messages, roomId, user?.id, t]);
 
   // Tapping a quote scrolls to the original message and highlights it briefly.
   const handleReplyPress = useCallback(
@@ -608,6 +771,7 @@ export default function ChatRoomScreen() {
 
   const online = onlineCount ?? room.online;
   const muted = isMutedNow(standing);
+  const closed = !!room.closedAt;
 
   return (
     <KeyboardAvoidingView behavior="padding" style={[styles.page, { backgroundColor: colors.background }]}>
@@ -639,6 +803,7 @@ export default function ChatRoomScreen() {
         </View>
         <IconButton icon="share-outline" variant="plain" accessibilityLabel={t("chat.share")} onPress={handleShare} />
       </View>
+      {room.sponsor ? <RoomSponsorStrip roomId={room.id} sponsor={room.sponsor} /> : null}
 
       {/* Status banner */}
       {statusMessage ? (
@@ -689,6 +854,9 @@ export default function ChatRoomScreen() {
                 onImagePress={openViewer}
                 onStatusPress={handleStatusPress}
                 onLongPress={handleLongPress}
+                onAction={handleMessageAction}
+                aiFeatures={aiFeatures}
+                translation={translations[item.message.id]}
                 onReplyPress={handleReplyPress}
                 highlighted={highlightedId === item.message.id}
                 currentUserId={user?.id}
@@ -703,13 +871,23 @@ export default function ChatRoomScreen() {
               listRef.current?.scrollToIndex({ index, animated: true, viewPosition: 0.5 });
             }, 250);
           }}
+          onEndReached={loadOlder}
+          onEndReachedThreshold={0.3}
+          ListFooterComponent={
+            loadingOlder ? <ActivityIndicator style={styles.olderSpinner} color={colors.accent} /> : null
+          }
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         />
       )}
 
-      {muted ? (
+      {closed ? (
+        <View style={[styles.mutedBar, { backgroundColor: colors.surfaceMuted }]} accessibilityLiveRegion="polite">
+          <Ionicons name="lock-closed" size={16} color={colors.textSecondary} />
+          <Text style={[styles.mutedText, { color: colors.textSecondary }]}>{t("chat.closed")}</Text>
+        </View>
+      ) : muted ? (
         <View style={[styles.mutedBar, { backgroundColor: colors.dangerSoft }]} accessibilityLiveRegion="polite">
           <Ionicons name="volume-mute" size={16} color={colors.danger} />
           <Text style={[styles.mutedText, { color: colors.danger }]}>
@@ -726,24 +904,58 @@ export default function ChatRoomScreen() {
         onSend={handleSend}
         onAttach={meta.features.imageMessages ? handleAttach : undefined}
         uploading={uploading}
-        disabled={muted}
-        disabledPlaceholder={t("chat.mutedPlaceholder")}
+        disabled={muted || closed}
+        disabledPlaceholder={closed ? t("chat.closedPlaceholder") : t("chat.mutedPlaceholder")}
         replyingTo={
           replyingTo
             ? {
                 userId: replyingTo.userId,
-                name: replyingTo.user.name,
+                name: replyingTo.user.isBot ? t("aiHost.name") : replyingTo.user.name,
                 preview: replyingTo.type === "image" ? t("reply.photo") : (replyingTo.content ?? ""),
               }
             : null
         }
         onCancelReply={() => setReplyingTo(null)}
+        onCheck={meta.features.aiCorrect && !muted && !closed ? handleCheck : undefined}
+        checking={checking}
+      />
+
+      <AiSheet
+        visible={!!aiSheet}
+        title={aiSheet?.kind === "check" ? t("check.title") : t("explain.title")}
+        source={aiSheet?.source ?? null}
+        state={aiSheet?.state ?? { status: "loading" }}
+        onClose={() => setAiSheet(null)}
+        primary={
+          aiSheet?.kind === "check" && aiSheet.corrected !== aiSheet.source.text
+            ? {
+                label: t("check.use"),
+                onPress: () => {
+                  setDraft(aiSheet.corrected);
+                  setAiSheet(null);
+                },
+              }
+            : null
+        }
+        secondary={
+          aiSheet?.kind === "check" && aiSheet.corrected !== aiSheet.source.text
+            ? { label: t("check.keep"), onPress: () => setAiSheet(null) }
+            : null
+        }
       />
 
       <MessageActionSheet
         message={sheetMessage}
+        startAt={sheetStart}
         onClose={() => setSheetMessage(null)}
         onReply={handleReply}
+        onCopy={handleCopy}
+        aiOptions={{ ...aiFeatures, translated: !!(sheetMessage && translations[sheetMessage.id]) }}
+        onAiAction={(message, action) => {
+          if (action === "translate") handleTranslate(message);
+          else if (action === "hideTranslation") hideTranslation(message);
+          else if (action === "explain") handleExplain(message);
+        }}
         onReport={handleReport}
         onBlock={(message) => {
           // Let the sheet finish closing before the confirmation alert opens.
@@ -855,6 +1067,9 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: Radius.pill,
     overflow: "hidden",
+  },
+  olderSpinner: {
+    marginVertical: Spacing.md,
   },
   mutedBar: {
     flexDirection: "row",

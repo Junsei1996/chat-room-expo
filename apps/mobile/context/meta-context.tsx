@@ -15,8 +15,10 @@ export const DEFAULT_METADATA: AppMetadata = {
   updateUrl: { ios: null, android: null },
   maintenance: { enabled: false, message: null },
   features: { imageMessages: true, aiTranslate: false, aiCorrect: false, aiExplain: false },
-  moderation: { strikeLimit: 5, strikeExpiryDays: 90 },
+  moderation: { strikeLimit: 5, strikeExpiryDays: 90, muteAt: 3, muteHours: 24, suspendAt: 4, suspendDays: 7, newAccountDays: 3 },
   showAds: false,
+  aiQuotas: { translate: 30, correct: 20, explain: 20 },
+  aiHost: { enabled: false, quietHours: 6 },
   ads: [],
 };
 

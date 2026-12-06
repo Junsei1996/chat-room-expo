@@ -43,7 +43,10 @@
       "emailInvalid": "Enter a valid email address.",
       "ageConfirm": "I confirm I'm 18 or older. This app is for adults only.",
       "ageConfirmA11y": "I confirm I am 18 or older",
-      "error": "Unable to register. Check your input."
+      "error": "Unable to register. Check your input.",
+      "legal": "By creating an account, you agree to the Terms of Service and the Privacy Policy.",
+      "terms": "Terms of Service",
+      "privacy": "Privacy Policy"
     },
     "strength": {
       "0": "Too short",
@@ -58,6 +61,12 @@
     "INTERMEDIATE": "Intermediate",
     "ADVANCED": "Advanced",
     "MIXED": "All levels"
+  },
+  "durations": {
+    "hours": "{{count}} hours",
+    "hours_one": "{{count}} hour",
+    "days": "{{count}} days",
+    "days_one": "{{count}} day"
   },
   "pair": {
     "short": "{{base}} → {{target}}",
@@ -77,7 +86,9 @@
     "remove": "Remove {{language}}",
     "addTo": "Add a language to “{{section}}”",
     "needBoth": "Pick at least one language you speak and one you're learning.",
-    "saveError": "Couldn't save your languages. Please try again."
+    "saveError": "Couldn't save your languages. Please try again.",
+    "levelTitle": "Your level",
+    "levelHint": "“For you” suggests rooms at your level in each language, plus rooms for all levels."
   },
   "picker": {
     "speakTitle": "Languages you speak",
@@ -112,12 +123,16 @@
     "noRoomsForYou": "No rooms for your languages yet",
     "noMatchHint": "Try another search, or look in All rooms.",
     "startHint": "Start one and others learning the same language can find it.",
-    "createRoom": "Create a room"
+    "createRoom": "Create a room",
+    "levelFilter": "Filter by level",
+    "noLevelHint": "No rooms at this level yet. Rooms for all levels are included too.",
+    "clearFilters": "Clear filters"
   },
   "roomCard": {
     "online": "{{count}} online",
     "a11y": "{{name}}, {{pair}}, {{count}} online",
-    "hint": "Opens the chat room"
+    "hint": "Opens the chat room",
+    "photo": "Photo"
   },
   "create": {
     "title": "New room",
@@ -193,7 +208,10 @@
     "send": "Send message",
     "mutedUntil": "You're muted until {{time}}. You can still read messages.",
     "muted": "You're muted. You can still read messages.",
-    "mutedPlaceholder": "You can't send messages right now"
+    "mutedPlaceholder": "You can't send messages right now",
+    "closed": "This room was closed by a moderator. You can still read past messages.",
+    "closedPlaceholder": "Closed rooms are read-only",
+    "copied": "Copied"
   },
   "status": {
     "sending": "Sending",
@@ -216,9 +234,6 @@
     "reviewApproved": "A moderator restored this message and removed the strike.",
     "reviewRejected": "A moderator reviewed this message and kept the block.",
     "reviewError": "Couldn't request a review. Please try again.",
-    "warning": "Heads up: you have {{count}} of {{limit}} strikes. More strikes lead to a mute or suspension.",
-    "nowMuted": "You've been muted for 24 hours after repeated strikes.",
-    "nowSuspended": "Your account has been suspended.",
     "reasons": {
       "CONTACT_INFO": "Sharing contact details (phone numbers, emails, social media or messaging handles) isn't allowed. Keep conversations in the room.",
       "HARASSMENT": "This message looks like harassment or a personal attack.",
@@ -227,14 +242,15 @@
       "VIOLENCE": "Threats and violent content aren't allowed.",
       "SCAM": "This message looks like spam or a scam.",
       "CHILD_SAFETY": "This message breaks our child safety rules.",
-      "NEW_ACCOUNT_LINK": "New accounts can't share links for their first 3 days.",
-      "NEW_ACCOUNT_IMAGE": "New accounts can't share photos for their first 3 days.",
+      "NEW_ACCOUNT_LINK": "New accounts can't share links for their first {{duration}}.",
+      "NEW_ACCOUNT_IMAGE": "New accounts can't share photos for their first {{duration}}.",
       "OTHER": "This message breaks the room rules."
     }
   },
   "standing": {
     "title": "Account standing",
-    "subtitle": "Messages that break the rules add strikes. Strikes expire after {{days}} days.",
+    "subtitle": "Messages that break the rules add strikes. Strikes expire after {{count}} days.",
+    "subtitle_one": "Messages that break the rules add strikes. Strikes expire after {{count}} day.",
     "statusTitle": "Status",
     "ACTIVE": "In good standing",
     "MUTED": "Muted",
@@ -244,11 +260,13 @@
     "activeStrikes": "Active strikes",
     "strikeCount": "{{count}} of {{limit}}",
     "rulesTitle": "How strikes work",
-    "rule1": "1–2 strikes: a warning.",
-    "rule2": "3 strikes: muted for 24 hours. You can still read.",
-    "rule3": "4 strikes: suspended for 7 days.",
-    "rule4": "5 strikes: suspended until a moderator reviews the account.",
-    "rule5": "If a review finds a block was a mistake, the strike is removed.",
+    "ruleWarning": "Up to {{count}} strikes: a warning.",
+    "ruleWarning_one": "{{count}} strike: a warning.",
+    "ruleMute": "{{count}} strikes: muted for {{duration}}. You can still read.",
+    "ruleMute_one": "{{count}} strike: muted for {{duration}}. You can still read.",
+    "ruleSuspend": "{{count}} strikes: suspended for {{duration}}.",
+    "ruleReview": "{{count}} strikes: suspended until a moderator reviews the account.",
+    "ruleMistake": "If a review finds a block was a mistake, the strike is removed.",
     "history": "Strikes",
     "noStrikes": "No strikes. Thanks for keeping rooms friendly.",
     "expires": "Expires {{date}}",
@@ -277,7 +295,11 @@
     "signOut": "Sign out",
     "signOutTitle": "Sign out?",
     "signOutBody": "You'll need to sign in again to see your rooms.",
-    "blocked": "Blocked people"
+    "blocked": "Blocked people",
+    "download": "Download my data",
+    "downloadHint": "A copy of everything we store about you",
+    "downloadError": "Couldn't prepare your download. Please try again.",
+    "deleteAccount": "Delete account"
   },
   "appLanguage": {
     "title": "App language",
@@ -285,7 +307,10 @@
     "system": "Device language",
     "systemHint": "Currently {{language}}",
     "restartTitle": "Restart to finish",
-    "restartBody": "Close and reopen the app to switch the layout direction."
+    "restartBody": "ChatFlow needs to restart to switch the layout direction.",
+    "restartNow": "Restart now",
+    "restartLater": "Later",
+    "restartManual": "Close and reopen the app to switch the layout direction."
   },
   "themeScreen": {
     "title": "Theme",
@@ -321,9 +346,13 @@
     "noDmTitle": "No private messages",
     "noDmBody": "Everything happens in group rooms, so no one can message you privately.",
     "aiTitle": "AI moderation",
-    "aiBody": "Messages and photos are checked by an AI service (Google Gemini) before others see them, to keep rooms safe.",
+    "aiBody": "Messages and photos are checked by an AI service (Google Gemini) before others see them, to keep rooms safe. When you ask to translate or explain a message, or check a draft, that text is sent to the same service.",
     "minimalTitle": "Only what's needed",
-    "minimalBody": "We store your name, email, languages, and the messages and images you send in rooms."
+    "minimalBody": "We store your name, email, languages, and the messages and images you send in rooms.",
+    "adsTitle": "Ads without tracking",
+    "adsBody": "Ads are sold directly to advertisers. We count views and taps on your account, and never use ad networks or track you across other apps.",
+    "controlTitle": "Your data, your call",
+    "controlBody": "Download a copy of your data or delete your account anytime from Profile."
   },
   "help": {
     "title": "Help",
@@ -338,7 +367,9 @@
     "blockedTitle": "Why was my message blocked?",
     "blockedBody": "Messages are checked before others see them. Tap the blocked icon to see why, and request a review if you think it's a mistake.",
     "offlineTitle": "Messages not arriving?",
-    "offlineBody": "Make sure you're online. ChatFlow reconnects automatically when your connection comes back."
+    "offlineBody": "Make sure you're online. ChatFlow reconnects automatically when your connection comes back.",
+    "aiTitle": "Translate, explain and check",
+    "aiBody": "Long-press a message to translate it into your language or have it explained. Tap the sparkles in the message field to check your draft before sending. Each has a daily limit."
   },
   "errors": {
     "SERVER_ERROR": "Something went wrong. Please try again.",
@@ -381,7 +412,16 @@
     "CANNOT_FLAG_OWN": "You can't report your own message.",
     "INVALID_REASON": "Choose a reason.",
     "CANNOT_BLOCK_SELF": "You can't block yourself.",
-    "USER_NOT_FOUND": "That person couldn't be found."
+    "USER_NOT_FOUND": "That person couldn't be found.",
+    "ROOM_CLOSED": "This room is closed.",
+    "ADMIN_ACCOUNT": "Admin accounts can't be deleted from the app. Ask another admin to remove your admin role first.",
+    "TWO_FACTOR_REQUIRED": "This needs two-factor sign-in. Use the admin panel.",
+    "INVALID_TWO_FACTOR_CODE": "That code isn't right.",
+    "DEVICE_BANNED": "This device can't be used with ChatFlow any more because of repeated rule violations.",
+    "AI_DISABLED": "This feature is switched off right now.",
+    "AI_UNAVAILABLE": "The AI helper isn't available right now. Try again in a moment.",
+    "AI_QUOTA_REACHED": "You've reached today's limit for this. It resets at midnight (UTC).",
+    "CANNOT_ACT_ON_BOT": "The AI host can't be blocked. Report a message instead."
   },
   "languageNames": {
     "en": "English",
@@ -423,7 +463,11 @@
     "reply": "Reply",
     "report": "Report",
     "block": "Block {{name}}",
-    "unavailable": "No actions for this message yet."
+    "unavailable": "No actions for this message yet.",
+    "copy": "Copy",
+    "translate": "Translate",
+    "hideTranslation": "Hide translation",
+    "explain": "Explain"
   },
   "reply": {
     "replyingTo": "Replying to {{name}}",
@@ -472,10 +516,39 @@
     "title": "Message hidden",
     "body": "Other members reported this message, so it's hidden until a moderator reviews it. This doesn't add a strike."
   },
+  "translation": {
+    "label": "Translation",
+    "working": "Translating…"
+  },
+  "explain": {
+    "title": "Explanation"
+  },
+  "check": {
+    "button": "Check my message",
+    "title": "Check before sending",
+    "yourDraft": "Your message",
+    "suggestion": "Suggested",
+    "use": "Use this",
+    "keep": "Keep mine",
+    "noChanges": "Looks good. Nothing to fix."
+  },
+  "ai": {
+    "thinking": "Thinking…",
+    "disclaimer": "AI can make mistakes.",
+    "remaining": "{{count}} left today.",
+    "error": "Couldn't get an answer. Please try again."
+  },
+  "aiHost": {
+    "name": "ChatFlow host",
+    "badge": "AI"
+  },
   "ads": {
     "sponsored": "Sponsored",
     "a11y": "Sponsored by {{advertiser}}: {{title}}. Opens in a browser.",
-    "dismiss": "Not now"
+    "dismiss": "Not now",
+    "roomHost": "Hosted by {{name}}",
+    "roomA11y": "Sponsored room, hosted by {{name}}. Opens their website.",
+    "roomCardA11y": "sponsored by {{name}}"
   },
   "maintenance": {
     "title": "We'll be right back",
@@ -487,5 +560,27 @@
     "body": "This version of ChatFlow is no longer supported. Update to keep chatting.",
     "button": "Update now",
     "noLink": "Update the app from the App Store or Google Play."
+  },
+  "deleteAccount": {
+    "title": "Delete account",
+    "subtitle": "This permanently deletes your account. It can't be undone.",
+    "whatGoes": "What gets deleted",
+    "items": {
+      "profile": "Your profile, email and languages",
+      "messages": "Every message and photo you sent, in every room",
+      "safety": "Your reports, blocks, strikes and review requests",
+      "rooms": "Your room memberships (rooms you created stay for other members)"
+    },
+    "adsNote": "Ad views and taps are kept only as anonymous totals.",
+    "downloadFirst": "Download my data first",
+    "passwordLabel": "Enter your password to confirm",
+    "passwordRequired": "Enter your password to confirm.",
+    "confirm": "Delete my account",
+    "confirmTitle": "Delete your account?",
+    "confirmBody": "Your account and everything in it will be deleted permanently.",
+    "wrongPassword": "That password is incorrect.",
+    "error": "Couldn't delete your account. Please try again.",
+    "doneTitle": "Account deleted",
+    "doneBody": "Your account and data have been deleted."
   }
 }

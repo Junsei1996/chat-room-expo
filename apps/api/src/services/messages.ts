@@ -1,3 +1,4 @@
+import type { BlockCategory, Message as MessagePayload } from "@chatflow/shared";
 import type { Message, Prisma, ReviewRequest } from "@prisma/client";
 
 /** Prisma `include` that loads what serializeMessage needs for a reply preview. */
@@ -8,12 +9,12 @@ export const REPLY_TO_INCLUDE = {
     image: true,
     status: true,
     senderId: true,
-    sender: { select: { id: true, name: true } },
+    sender: { select: { id: true, name: true, isBot: true } },
   },
 } satisfies Prisma.Message$replyToArgs;
 
 type ReplyTarget = Pick<Message, "id" | "text" | "image" | "status" | "senderId"> & {
-  sender: { id: string; name: string };
+  sender: { id: string; name: string; isBot: boolean };
 };
 
 const STATUS_BY_DB = { SENT: "sent", BLOCKED: "blocked", HIDDEN: "hidden" } as const;
@@ -27,8 +28,8 @@ export function serializeMessage(
     review?: Pick<ReviewRequest, "status"> | null;
     replyTo?: ReplyTarget | null;
   },
-  sender: { id: string; name: string },
-) {
+  sender: { id: string; name: string; isBot?: boolean },
+): MessagePayload {
   const blocked = message.status === "BLOCKED";
   const replyTo = message.replyTo;
   return {
@@ -39,11 +40,11 @@ export function serializeMessage(
     content: message.text,
     imageUrl: message.image,
     type: message.image ? "image" : "text",
-    createdAt: message.createdAt,
+    createdAt: message.createdAt.toISOString(),
     status: STATUS_BY_DB[message.status],
     moderation: blocked
       ? {
-          category: message.moderationCategory ?? "OTHER",
+          category: (message.moderationCategory ?? "OTHER") as BlockCategory,
           reviewStatus: message.review?.status ?? "NONE",
         }
       : undefined,
@@ -54,11 +55,12 @@ export function serializeMessage(
             id: replyTo.id,
             userId: replyTo.senderId,
             userName: replyTo.sender.name,
+            ...(replyTo.sender.isBot ? { userIsBot: true } : {}),
             content: replyTo.text ? replyTo.text.slice(0, 160) : null,
             type: replyTo.image ? "image" : "text",
           }
         : { id: message.replyToId, unavailable: true }
       : undefined,
-    user: { id: sender.id, name: sender.name },
+    user: { id: sender.id, name: sender.name, ...(sender.isBot ? { isBot: true } : {}) },
   };
 }

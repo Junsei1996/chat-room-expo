@@ -1,23 +1,17 @@
+import {
+  AI_HOST_QUIET_HOURS_RANGE,
+  AI_QUOTA_RANGE,
+  MODERATION_POLICY_RANGES,
+  type AiHostSettings,
+  type AiQuotas,
+  type AppSettings,
+  type ModerationPolicy,
+} from "@chatflow/shared";
 import type { Ad } from "@prisma/client";
-import { MODERATION } from "../config";
+import { DEFAULT_MODERATION_POLICY } from "../config";
 import { prisma } from "../prisma";
 
-/** Settings stored in the AppConfig row. Every key is optional there; these are the defaults. */
-export type AppSettings = {
-  /** Older app versions are asked to update before continuing. */
-  minSupportedVersion: string;
-  /** Store links for the update screen. */
-  updateUrl: { ios: string | null; android: string | null };
-  maintenance: { enabled: boolean; message: string | null };
-  features: {
-    imageMessages: boolean;
-    aiTranslate: boolean;
-    aiCorrect: boolean;
-    aiExplain: boolean;
-  };
-  /** Master switch: no ads anywhere while false, even if ads exist. */
-  showAds: boolean;
-};
+export type { AppSettings };
 
 export const DEFAULT_SETTINGS: AppSettings = {
   minSupportedVersion: "1.0.0",
@@ -25,7 +19,47 @@ export const DEFAULT_SETTINGS: AppSettings = {
   maintenance: { enabled: false, message: null },
   features: { imageMessages: true, aiTranslate: false, aiCorrect: false, aiExplain: false },
   showAds: false,
+  moderationPolicy: DEFAULT_MODERATION_POLICY,
+  aiQuotas: { translate: 30, correct: 20, explain: 20 },
+  aiHost: { enabled: false, quietHours: 6 },
 };
+
+const inRange = (value: unknown, [min, max]: readonly [number, number]) =>
+  Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
+
+function parseQuotas(raw: unknown): AiQuotas {
+  const data = isRecord(raw) ? raw : {};
+  const d = DEFAULT_SETTINGS.aiQuotas;
+  const pick = (key: keyof AiQuotas) => (inRange(data[key], AI_QUOTA_RANGE) ? (data[key] as number) : d[key]);
+  return { translate: pick("translate"), correct: pick("correct"), explain: pick("explain") };
+}
+
+function parseHost(raw: unknown): AiHostSettings {
+  const data = isRecord(raw) ? raw : {};
+  const d = DEFAULT_SETTINGS.aiHost;
+  return {
+    enabled: bool(data.enabled, d.enabled),
+    quietHours: inRange(data.quietHours, AI_HOST_QUIET_HOURS_RANGE) ? (data.quietHours as number) : d.quietHours,
+  };
+}
+
+/** Checks a policy: every number in range and the steps in order (mute < suspend < limit). Returns problems. */
+export function policyProblems(policy: Record<string, unknown>) {
+  const problems: string[] = [];
+  for (const [key, [min, max]] of Object.entries(MODERATION_POLICY_RANGES)) {
+    const value = policy[key];
+    if (!Number.isInteger(value) || (value as number) < min || (value as number) > max) {
+      problems.push(`${key} must be a whole number from ${min} to ${max}`);
+    }
+  }
+  if (problems.length === 0) {
+    const { muteAt, suspendAt, strikeLimit } = policy as ModerationPolicy;
+    if (!(muteAt < suspendAt && suspendAt < strikeLimit)) {
+      problems.push("Strike steps must go up: mute < suspend < suspend until reviewed");
+    }
+  }
+  return problems;
+}
 
 const PLACEMENTS = { ROOMS_BANNER: "rooms-banner", LAUNCH_DIALOG: "launch-dialog" } as const;
 const SETTINGS_CACHE_MS = 30_000;
@@ -77,7 +111,45 @@ export function parseSettings(raw: unknown): AppSettings {
       aiExplain: bool(features.aiExplain, d.features.aiExplain),
     },
     showAds: bool(data.showAds, d.showAds),
+    moderationPolicy: parsePolicy(data.moderationPolicy),
+    aiQuotas: parseQuotas(data.aiQuotas),
+    aiHost: parseHost(data.aiHost),
   };
+}
+
+/** Stored policy over the defaults; an invalid stored policy falls back to the defaults as a whole. */
+function parsePolicy(raw: unknown): ModerationPolicy {
+  const merged = { ...DEFAULT_MODERATION_POLICY, ...(isRecord(raw) ? raw : {}) };
+  return policyProblems(merged).length === 0 ? (merged as ModerationPolicy) : DEFAULT_MODERATION_POLICY;
+}
+
+/**
+ * Strict check for settings an admin submits: returns the settings to store, or the
+ * problems to show. (parseSettings is the lenient version used when reading.)
+ */
+export function validateSettings(raw: unknown): { settings: AppSettings } | { problems: string[] } {
+  const data = isRecord(raw) ? raw : {};
+  const policy = { ...DEFAULT_MODERATION_POLICY, ...(isRecord(data.moderationPolicy) ? data.moderationPolicy : {}) };
+  const problems = policyProblems(policy);
+  const version = typeof data.minSupportedVersion === "string" ? data.minSupportedVersion.trim() : "";
+  if (version && !/^\d+(\.\d+){0,2}$/.test(version)) problems.push("Minimum version must look like 1.2.3");
+  const urls = isRecord(data.updateUrl) ? data.updateUrl : {};
+  for (const store of ["ios", "android"] as const) {
+    const url = urls[store];
+    if (url && !(typeof url === "string" && isHttpsUrl(url))) problems.push(`The ${store} store link must be an https URL`);
+  }
+  const quotas = isRecord(data.aiQuotas) ? data.aiQuotas : {};
+  for (const key of ["translate", "correct", "explain"] as const) {
+    if (quotas[key] !== undefined && !inRange(quotas[key], AI_QUOTA_RANGE)) {
+      problems.push(`The daily ${key} limit must be a whole number from ${AI_QUOTA_RANGE[0]} to ${AI_QUOTA_RANGE[1]}`);
+    }
+  }
+  const host = isRecord(data.aiHost) ? data.aiHost : {};
+  if (host.quietHours !== undefined && !inRange(host.quietHours, AI_HOST_QUIET_HOURS_RANGE)) {
+    problems.push(`AI host quiet hours must be a whole number from ${AI_HOST_QUIET_HOURS_RANGE[0]} to ${AI_HOST_QUIET_HOURS_RANGE[1]}`);
+  }
+  if (problems.length) return { problems };
+  return { settings: { ...parseSettings(data), moderationPolicy: policy as ModerationPolicy } };
 }
 
 let cached: { settings: AppSettings; at: number } | null = null;
@@ -88,6 +160,11 @@ export async function getSettings(): Promise<AppSettings> {
   const settings = parseSettings(row?.data);
   cached = { settings, at: Date.now() };
   return settings;
+}
+
+/** The live strike and spam limits. */
+export async function getModerationPolicy() {
+  return (await getSettings()).moderationPolicy;
 }
 
 /** Forget the cached settings (after an admin edits them). */
@@ -128,13 +205,18 @@ export async function getLiveAds() {
 
 /** Everything the app reads at launch: config, feature flags and ads. */
 export async function buildMetadata() {
-  const settings = await getSettings();
+  const { moderationPolicy: policy, ...settings } = await getSettings();
   const ads = settings.showAds ? await getLiveAds() : [];
   return {
     ...settings,
     moderation: {
-      strikeLimit: MODERATION.strikeLimit,
-      strikeExpiryDays: MODERATION.strikeExpiryDays,
+      strikeLimit: policy.strikeLimit,
+      strikeExpiryDays: policy.strikeExpiryDays,
+      muteAt: policy.muteAt,
+      muteHours: policy.muteHours,
+      suspendAt: policy.suspendAt,
+      suspendDays: policy.suspendDays,
+      newAccountDays: policy.newAccountDays,
     },
     ads: ads.map(serializeAd),
   };

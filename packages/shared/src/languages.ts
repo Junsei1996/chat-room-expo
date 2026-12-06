@@ -70,3 +70,15 @@ export type RoomLevel = (typeof ROOM_LEVELS)[number];
 export function isRoomLevel(value: unknown): value is RoomLevel {
   return typeof value === "string" && (ROOM_LEVELS as readonly string[]).includes(value);
 }
+
+/** A learner's level in one language (rooms add MIXED for "all levels"). */
+export const LEARNER_LEVELS = ["BEGINNER", "INTERMEDIATE", "ADVANCED"] as const;
+
+export type LearnerLevel = (typeof LEARNER_LEVELS)[number];
+
+export function isLearnerLevel(value: unknown): value is LearnerLevel {
+  return typeof value === "string" && (LEARNER_LEVELS as readonly string[]).includes(value);
+}
+
+/** The user's level in each language they're learning. Languages without one match any level. */
+export type LearningLevels = Partial<Record<LanguageCode, LearnerLevel>>;

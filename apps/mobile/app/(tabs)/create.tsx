@@ -165,7 +165,7 @@ export default function CreateRoomScreen() {
     members: 1,
     online: 1,
     lastMessage: description.trim() || t("create.previewDescription"),
-    lastActive: "Just now",
+    lastMessageAt: null,
     code: "",
   };
 

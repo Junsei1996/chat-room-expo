@@ -1,8 +1,11 @@
 import type {
+  AiTextResult,
+  CorrectionResult,
   AppMetadata,
   BlockedUser,
   FlagReason,
   LanguageCode,
+  LearningLevels,
   Message,
   ReviewStatus,
   Room,
@@ -13,10 +16,14 @@ import type {
 } from "@chatflow/shared";
 import axios from "axios";
 
+import { getDeviceIdentity } from "@/services/device";
+
 // Shapes are defined once in @chatflow/shared (packages/shared) and re-exported for the app.
 export type {
   AccountStatus,
   Ad,
+  AiTextResult,
+  CorrectionResult,
   AdPlacement,
   AppMetadata,
   BlockCategory,
@@ -31,6 +38,7 @@ export type {
   RoomCreateInput,
   RoomFilters,
   RoomPrivacy,
+  RoomSponsor,
   Standing,
   StandingDetails,
   User,
@@ -50,6 +58,14 @@ export const api = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+});
+
+// Every request carries the install's device id, so the server can enforce device bans.
+api.interceptors.request.use(async (config) => {
+  const { deviceId, platform } = await getDeviceIdentity();
+  config.headers.set("X-Device-Id", deviceId);
+  config.headers.set("X-Device-Platform", platform);
+  return config;
 });
 
 export function setAuthToken(token: string | null) {
@@ -88,8 +104,9 @@ export async function getMe() {
 export async function updateMyLanguages(
   nativeLanguages: LanguageCode[],
   learningLanguages: LanguageCode[],
+  learningLevels: LearningLevels,
 ) {
-  const response = await api.put("/me/languages", { nativeLanguages, learningLanguages });
+  const response = await api.put("/me/languages", { nativeLanguages, learningLanguages, learningLevels });
   return response.data as User;
 }
 
@@ -118,8 +135,14 @@ export async function createRoom(data: RoomCreateInput) {
   return response.data as Room;
 }
 
-export async function getRoomMessages(roomId: string) {
-  const response = await api.get(`/rooms/${roomId}/messages`);
+/** How many messages one history request returns. */
+export const MESSAGE_PAGE_SIZE = 50;
+
+/** The newest messages, or the page just before `before` (a message id). Oldest first. */
+export async function getRoomMessages(roomId: string, before?: string) {
+  const params = new URLSearchParams({ limit: String(MESSAGE_PAGE_SIZE) });
+  if (before) params.set("before", before);
+  const response = await api.get(`/rooms/${roomId}/messages?${params.toString()}`);
   return response.data as Message[];
 }
 
@@ -146,6 +169,22 @@ export async function blockUser(userId: string) {
 
 export async function unblockUser(userId: string) {
   await api.delete(`/users/${userId}/block`);
+}
+
+/** A 10-minute link that downloads everything stored about the user (opened in the browser). */
+export async function createExportLink() {
+  const response = await api.post("/me/export");
+  return response.data as { url: string };
+}
+
+/** Permanently deletes the signed-in account. Needs the password again. */
+export async function deleteAccount(password: string) {
+  await api.delete("/me", { data: { password } });
+}
+
+/** Public pages served by the api: privacy policy, terms and support. */
+export function legalUrl(page: "privacy" | "terms" | "support") {
+  return `${API_BASE_URL}/legal/${page}`;
 }
 
 export async function getBlockedUsers() {
@@ -181,4 +220,27 @@ export async function uploadImage(uri: string) {
   });
 
   return response.data.url as string;
+}
+
+/** Records a tap on a sponsored room's partner link. Fire-and-forget, like ad tracking. */
+export function trackSponsorClick(roomId: string) {
+  api.post(`/rooms/${roomId}/sponsor-click`).catch(() => {});
+}
+
+/** The message in the viewer's native language (cached on the server per language). */
+export async function translateMessage(messageId: string) {
+  const response = await api.post(`/messages/${messageId}/translate`, {}, { timeout: 20000 });
+  return response.data as AiTextResult;
+}
+
+/** Grammar, vocabulary and idioms in a message, explained in the viewer's native language. */
+export async function explainMessage(messageId: string) {
+  const response = await api.post(`/messages/${messageId}/explain`, {}, { timeout: 20000 });
+  return response.data as AiTextResult;
+}
+
+/** Checks a draft in the room's language before it's sent. Nothing is stored. */
+export async function correctDraft(roomId: string, text: string) {
+  const response = await api.post("/ai/correct", { roomId, text }, { timeout: 20000 });
+  return response.data as CorrectionResult;
 }

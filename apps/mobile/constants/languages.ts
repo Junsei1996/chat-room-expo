@@ -1,5 +1,6 @@
 import { LANGUAGES, type Language } from "@chatflow/shared";
-import { I18nManager, type TextStyle } from "react-native";
+import Constants, { ExecutionEnvironment } from "expo-constants";
+import { I18nManager, Platform, type TextStyle } from "react-native";
 
 // The language list and room levels live in @chatflow/shared; this file adds app-side helpers.
 export { LANGUAGES, ROOM_LEVELS } from "@chatflow/shared";
@@ -53,4 +54,43 @@ export function textDirectionStyle(text: string | null | undefined): TextStyle |
   const direction = textDirection(text);
   if ((direction === "rtl") === I18nManager.isRTL) return null;
   return { writingDirection: direction, textAlign: "right" };
+}
+
+/**
+ * Letters used in Urdu but not in Arabic or Farsi (ٹ ڈ ڑ ں ھ ہ ۂ ۃ ے ۓ), so Arabic and
+ * Farsi keep the system Naskh font and only Urdu gets Nastaliq.
+ */
+const URDU_ONLY = /[\u0679\u0688\u0691\u06BA\u06BE\u06C1-\u06C3\u06D2\u06D3]/;
+
+/** Noto Nastaliq Urdu, embedded by the expo-font config plugin (app.json). */
+export const NASTALIQ_FAMILY = Platform.select({
+  web: "'Noto Nastaliq Urdu', 'Jameel Noori Nastaleeq', serif",
+  default: "Noto Nastaliq Urdu",
+});
+
+// Expo Go can't embed fonts at build time; it keeps the system font there.
+const NASTALIQ_AVAILABLE = Platform.OS === "web" || Constants.executionEnvironment !== ExecutionEnvironment.StoreClient;
+
+/** Nastaliq's tall, sloping lines need about twice the font size in line height. */
+const NASTALIQ_LINE_HEIGHT = 1.9;
+
+export function isUrduText(text: string | null | undefined) {
+  return !!text && URDU_ONLY.test(text);
+}
+
+/**
+ * Style for user-written text: direction (as textDirectionStyle) plus, for Urdu, the
+ * Nastaliq font with room for its line height. `base` is the text's Type token.
+ */
+export function textScriptStyle(
+  text: string | null | undefined,
+  base: { fontSize: number },
+): TextStyle | null {
+  const direction = textDirectionStyle(text);
+  if (!NASTALIQ_AVAILABLE || !isUrduText(text)) return direction;
+  return {
+    ...direction,
+    fontFamily: NASTALIQ_FAMILY,
+    lineHeight: Math.round(base.fontSize * NASTALIQ_LINE_HEIGHT),
+  };
 }

@@ -1,6 +1,6 @@
-import { MODERATION } from "../config";
 import type { BlockCategory } from "@chatflow/shared";
 import { getAiProvider, type ModerationContext } from "./ai";
+import { getModerationPolicy } from "./meta";
 
 export type { BlockCategory };
 
@@ -58,8 +58,8 @@ function contactInfo(reason: string): ModerationResult {
   return { allowed: false, category: "CONTACT_INFO", reason, strikeWeight: 1, severe: false };
 }
 
-function isNewAccount(createdAt: Date) {
-  return Date.now() - createdAt.getTime() < MODERATION.newAccountDays * 24 * 60 * 60 * 1000;
+function isNewAccount(createdAt: Date, newAccountDays: number) {
+  return Date.now() - createdAt.getTime() < newAccountDays * 24 * 60 * 60 * 1000;
 }
 
 /** Decides whether a message may be delivered. */
@@ -74,7 +74,8 @@ export async function moderateMessage({
     if (ruleResult) return ruleResult;
   }
 
-  if (isNewAccount(accountCreatedAt)) {
+  const { newAccountDays } = await getModerationPolicy();
+  if (isNewAccount(accountCreatedAt, newAccountDays)) {
     if (image) {
       return { allowed: false, category: "NEW_ACCOUNT_IMAGE", reason: "New-account limit.", strikeWeight: 0, severe: false };
     }

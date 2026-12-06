@@ -1,4 +1,11 @@
-import { LANGUAGES, MAX_PROFILE_LANGUAGES, isLanguageCode, type LanguageCode } from "@chatflow/shared";
+import {
+  LANGUAGES,
+  MAX_PROFILE_LANGUAGES,
+  isLanguageCode,
+  isLearnerLevel,
+  type LanguageCode,
+  type LearningLevels,
+} from "@chatflow/shared";
 
 // The language list itself lives in @chatflow/shared (packages/shared/src/languages.ts).
 export { MAX_PROFILE_LANGUAGES, isLanguageCode, type LanguageCode };
@@ -18,4 +25,17 @@ export function parseLanguageList(value: unknown, max = MAX_PROFILE_LANGUAGES): 
   const unique = [...new Set(value)];
   if (unique.length > max || !unique.every(isLanguageCode)) return null;
   return unique as LanguageCode[];
+}
+
+/**
+ * Levels for the given learning languages, from a request body or the stored JSON. Keeps
+ * only valid levels for languages in `learning`; anything else is dropped, never an error.
+ */
+export function parseLearningLevels(value: unknown, learning: readonly string[]): LearningLevels {
+  const levels: LearningLevels = {};
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return levels;
+  for (const [code, level] of Object.entries(value)) {
+    if (isLanguageCode(code) && learning.includes(code) && isLearnerLevel(level)) levels[code] = level;
+  }
+  return levels;
 }

@@ -1,6 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   RefreshControl,
@@ -25,6 +25,7 @@ import { PressableScale } from "@/components/ui/PressableScale";
 import { RoomCard } from "@/components/ui/RoomCard";
 import { RoomCardSkeleton } from "@/components/ui/Skeleton";
 import type { LanguageCode } from "@/constants/languages";
+import { LEARNER_LEVELS, type LearnerLevel } from "@chatflow/shared";
 import { Radius, Spacing, Type, colorForSeed, withAlpha } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useChatData } from "@/context/chat-context";
@@ -36,11 +37,11 @@ import type { Room, RoomFilters } from "@/services/api";
 /** "for-you", "all", or a learning language to show rooms for. */
 type Filter = "for-you" | "all" | LanguageCode;
 
-function toRoomFilters(filter: Filter, search: string): RoomFilters {
-  const query = search.trim() || undefined;
-  if (filter === "for-you") return { search: query, scope: "for-you" };
-  if (filter === "all") return { search: query };
-  return { search: query, target: filter };
+function toRoomFilters(filter: Filter, search: string, level: LearnerLevel | null): RoomFilters {
+  const base: RoomFilters = { search: search.trim() || undefined, level: level ?? undefined };
+  if (filter === "for-you") return { ...base, scope: "for-you" };
+  if (filter === "all") return base;
+  return { ...base, target: filter };
 }
 
 function greetingKey() {
@@ -68,26 +69,42 @@ export default function RoomsScreen() {
     (selectedFilter === "for-you" ? hasProfile : learningLanguages.includes(selectedFilter))
       ? selectedFilter
       : "all";
+  // Optional level filter; a level also shows all-levels rooms.
+  const [level, setLevel] = useState<LearnerLevel | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [hasLoaded, setHasLoaded] = useState(false);
 
   useEffect(() => {
     const handle = setTimeout(() => {
-      refreshRooms(toRoomFilters(filter, search)).finally(() => setHasLoaded(true));
+      refreshRooms(toRoomFilters(filter, search, level)).finally(() => setHasLoaded(true));
     }, 300);
     return () => clearTimeout(handle);
-  }, [search, filter, refreshRooms]);
+  }, [search, filter, level, refreshRooms]);
+
+  // Coming back to the tab (from a room, say) refreshes who's online. Skips the first focus,
+  // which the effect above already loads.
+  const focusedBefore = useRef(false);
+  const latestFilters = useRef(toRoomFilters(filter, search, level));
+  useEffect(() => {
+    latestFilters.current = toRoomFilters(filter, search, level);
+  }, [filter, search, level]);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) refreshRooms(latestFilters.current);
+      focusedBefore.current = true;
+    }, [refreshRooms]),
+  );
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    await refreshRooms(toRoomFilters(filter, search));
+    await refreshRooms(toRoomFilters(filter, search, level));
     setRefreshing(false);
-  }, [refreshRooms, search, filter]);
+  }, [refreshRooms, search, filter, level]);
 
   const openRoom = useCallback((room: Room) => router.push(`/room/${room.id}`), [router]);
 
   const isSearching = search.trim().length > 0;
-  const isFiltering = isSearching || filter !== "all";
+  const isFiltering = isSearching || filter !== "all" || level !== null;
   const liveRooms = useMemo(
     () =>
       isFiltering
@@ -170,6 +187,23 @@ export default function RoomsScreen() {
             label={languageLabel(t, code)}
             selected={filter === code}
             onPress={() => setFilter(code)}
+          />
+        ))}
+      </ScrollView>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.filters}
+        style={styles.filtersScroll}
+        accessibilityLabel={t("rooms.levelFilter")}
+      >
+        {LEARNER_LEVELS.map((item) => (
+          <FilterPill
+            key={item}
+            label={t(`levels.${item}`)}
+            selected={level === item}
+            onPress={() => setLevel(level === item ? null : item)}
           />
         ))}
       </ScrollView>
@@ -258,20 +292,23 @@ export default function RoomsScreen() {
             </View>
           ) : (
             <EmptyState
-              icon={isSearching ? "search-outline" : "chatbubbles-outline"}
+              icon={isSearching || level ? "search-outline" : "chatbubbles-outline"}
               title={
-                isSearching
+                isSearching || level
                   ? t("rooms.noMatch")
                   : filter === "all"
                     ? t("rooms.noRooms")
                     : t("rooms.noRoomsForYou")
               }
-              subtitle={isSearching ? t("rooms.noMatchHint") : t("rooms.startHint")}
-              actionLabel={isSearching ? t("rooms.clearSearch") : t("rooms.createRoom")}
+              subtitle={isSearching ? t("rooms.noMatchHint") : level ? t("rooms.noLevelHint") : t("rooms.startHint")}
+              actionLabel={
+                isSearching ? t("rooms.clearSearch") : level ? t("rooms.clearFilters") : t("rooms.createRoom")
+              }
               onAction={() => {
-                if (isSearching) {
+                if (isSearching || level) {
                   setSearch("");
                   setFilter("all");
+                  setLevel(null);
                 } else {
                   router.push("/create");
                 }

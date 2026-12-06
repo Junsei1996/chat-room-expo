@@ -1,11 +1,12 @@
-import { isRoomLevel } from "@chatflow/shared";
-import type { Prisma } from "@prisma/client";
+import { isRoomLevel, type Room as RoomPayload } from "@chatflow/shared";
+import type { Prisma, Room } from "@prisma/client";
 import { randomInt } from "crypto";
 import { Request, Response } from "express";
-import { isLanguageCode, languagesMatching } from "../languages";
+import { isLanguageCode, languagesMatching, parseLearningLevels } from "../languages";
 import { prisma } from "../prisma";
 import { canAccessRoom, canPost, ensureMembership } from "../services/access";
 import { REPLY_TO_INCLUDE, serializeMessage } from "../services/messages";
+import { onlineCount } from "../services/presence";
 
 const PRIVACY_VALUES = ["Public", "Private"] as const;
 
@@ -29,6 +30,25 @@ function tooManyJoinAttempts(userId: string) {
   return entry.count > JOIN_ATTEMPTS_PER_WINDOW;
 }
 
+/** The room as the app sees it: sponsor fields grouped, click counts left out. */
+export function serializeRoom({ sponsorName, sponsorUrl, sponsorClicks: _clicks, ...room }: Room): RoomPayload {
+  return {
+    ...room,
+    baseLanguage: room.baseLanguage as RoomPayload["baseLanguage"],
+    targetLanguage: room.targetLanguage as RoomPayload["targetLanguage"],
+    privacy: room.privacy as RoomPayload["privacy"],
+    online: onlineCount(room.id),
+    lastMessage: room.lastMessage ?? "",
+    lastMessageAt: room.lastMessageAt?.toISOString() ?? null,
+    closedAt: room.closedAt?.toISOString() ?? null,
+    sponsor: sponsorName && sponsorUrl ? { name: sponsorName, url: sponsorUrl } : null,
+  };
+}
+
+// Sponsor taps count once per member, room and hour, so repeat taps don't inflate them.
+const SPONSOR_CLICK_WINDOW_MS = 60 * 60 * 1000;
+const sponsorClicks = new Map<string, number>();
+
 function generateRoomCode() {
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) {
@@ -46,7 +66,9 @@ export async function getRooms(req: Request, res: Response) {
   const search = String(req.query.search || "").trim().slice(0, 100);
   const { scope, base, target, level } = req.query;
 
+  // Open public rooms, plus open private rooms the user belongs to.
   const and: Prisma.RoomWhereInput[] = [
+    { closedAt: null },
     { OR: [{ privacy: "Public" }, { membersList: { some: { userId } } }] },
   ];
 
@@ -66,28 +88,37 @@ export async function getRooms(req: Request, res: Response) {
   if (scope === "for-you") {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { nativeLanguages: true, learningLanguages: true },
+      select: { nativeLanguages: true, learningLanguages: true, learningLevels: true },
     });
     // Without a language profile there is nothing to match on, so show everything.
     if (user && user.nativeLanguages.length > 0 && user.learningLanguages.length > 0) {
+      // Each learning language at the user's level there (or all-levels rooms); any level if unset.
+      const levels = parseLearningLevels(user.learningLevels, user.learningLanguages);
       and.push({
         baseLanguage: { in: user.nativeLanguages },
-        targetLanguage: { in: user.learningLanguages },
+        OR: user.learningLanguages.map((code) => {
+          const levelThere = levels[code as keyof typeof levels];
+          return levelThere
+            ? { targetLanguage: code, level: { in: [levelThere, "MIXED" as const] } }
+            : { targetLanguage: code };
+        }),
       });
     }
   }
 
   if (isLanguageCode(base)) and.push({ baseLanguage: base });
   if (isLanguageCode(target)) and.push({ targetLanguage: target });
-  if (isRoomLevel(level)) and.push({ level });
+  // A learner level includes all-levels rooms too.
+  if (isRoomLevel(level)) and.push({ level: level === "MIXED" ? "MIXED" : { in: [level, "MIXED"] } });
 
   const rooms = await prisma.room.findMany({
     where: { AND: and },
-    orderBy: { createdAt: "desc" },
+    // Most recently active first (§3.4); rooms without messages yet by newest.
+    orderBy: [{ lastMessageAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
     take: 200,
   });
 
-  return res.json(rooms);
+  return res.json(rooms.map(serializeRoom));
 }
 
 /** Looks up a room by its invite code and adds the user as a member. */
@@ -108,10 +139,13 @@ export async function joinRoomByCode(req: Request, res: Response) {
   if (!room) {
     return res.status(404).json({ error: "Room code not found", code: "ROOM_CODE_NOT_FOUND" });
   }
+  if (room.closedAt) {
+    return res.status(403).json({ error: "This room is closed", code: "ROOM_CLOSED" });
+  }
 
   await ensureMembership(userId, room.id);
   // Reload so the response includes the updated member count.
-  return res.json(await prisma.room.findUnique({ where: { id: room.id } }));
+  return res.json(serializeRoom(await prisma.room.findUniqueOrThrow({ where: { id: room.id } })));
 }
 
 export async function getRoomById(req: Request, res: Response) {
@@ -122,7 +156,24 @@ export async function getRoomById(req: Request, res: Response) {
     return res.status(404).json({ error: "Room not found", code: "ROOM_NOT_FOUND" });
   }
 
-  return res.json(room);
+  return res.json(serializeRoom(room));
+}
+
+/** POST /api/rooms/:id/sponsor-click: a member tapped the sponsor link (counted, no per-member record kept). */
+export async function recordSponsorClick(req: Request, res: Response) {
+  const room = await prisma.room.findUnique({ where: { id: String(req.params.id) } });
+  if (!room || !room.sponsorName || !(await canAccessRoom(req.user!.id, room))) {
+    return res.status(404).json({ error: "Room not found", code: "ROOM_NOT_FOUND" });
+  }
+  const key = `${req.user!.id}:${room.id}`;
+  const now = Date.now();
+  if ((sponsorClicks.get(key) ?? 0) > now) return res.status(204).end();
+  sponsorClicks.set(key, now + SPONSOR_CLICK_WINDOW_MS);
+  if (sponsorClicks.size > 50_000) {
+    for (const [entry, until] of sponsorClicks) if (until <= now) sponsorClicks.delete(entry);
+  }
+  await prisma.room.update({ where: { id: room.id }, data: { sponsorClicks: { increment: 1 } } });
+  return res.status(204).end();
 }
 
 export async function getRoomMessages(req: Request, res: Response) {
@@ -141,21 +192,35 @@ export async function getRoomMessages(req: Request, res: Response) {
 
   // Everyone sees delivered messages; senders also see their own blocked or hidden ones.
   // Messages from people this user blocked are left out.
-  const messages = await prisma.message.findMany({
+  // Paging: the newest `limit` messages, or the ones just before `?before=<messageId>`.
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const beforeId = typeof req.query.before === "string" ? req.query.before : null;
+  const before = beforeId
+    ? await prisma.message.findFirst({ where: { id: beforeId, roomId }, select: { id: true, createdAt: true } })
+    : null;
+
+  const newestFirst = await prisma.message.findMany({
     where: {
       roomId,
       senderId: { notIn: blocked.map((block) => block.blockedId) },
-      OR: [{ status: "SENT" }, { status: { in: ["BLOCKED", "HIDDEN"] }, senderId: userId }],
+      AND: [
+        { OR: [{ status: "SENT" }, { status: { in: ["BLOCKED", "HIDDEN"] }, senderId: userId }] },
+        ...(before
+          ? [{ OR: [{ createdAt: { lt: before.createdAt } }, { createdAt: before.createdAt, id: { lt: before.id } }] }]
+          : []),
+      ],
     },
-    orderBy: { createdAt: "asc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: limit,
     include: {
-      sender: { select: { id: true, name: true } },
+      sender: { select: { id: true, name: true, isBot: true } },
       review: { select: { status: true } },
       replyTo: REPLY_TO_INCLUDE,
     },
   });
 
-  return res.json(messages.map((message) => serializeMessage(message, message.sender)));
+  // Oldest first, as the app displays them.
+  return res.json(newestFirst.reverse().map((message) => serializeMessage(message, message.sender)));
 }
 
 export async function createRoom(req: Request, res: Response) {
@@ -201,14 +266,11 @@ export async function createRoom(req: Request, res: Response) {
         level,
         privacy,
         code,
-        lastMessage: "Room created and ready to join.",
-        lastActive: "Just now",
         members: 1,
-        online: 0,
         membersList: { create: { userId } },
       },
     });
-    return res.status(201).json(room);
+    return res.status(201).json(serializeRoom(room));
   }
 
   return res.status(500).json({ error: "Could not create a room code. Please try again.", code: "SERVER_ERROR" });

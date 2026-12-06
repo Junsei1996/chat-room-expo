@@ -1,7 +1,8 @@
 import type { UserStatus } from "@prisma/client";
-import { MODERATION } from "../config";
+import type { ModerationPolicy, Standing as StandingPayload } from "@chatflow/shared";
 import { prisma } from "../prisma";
 import { effectiveStatus } from "./access";
+import { getModerationPolicy } from "./meta";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -14,6 +15,11 @@ export type Standing = {
   strikeLimit: number;
 };
 
+/** The standing as the app receives it (dates as ISO strings). */
+export function standingPayload(standing: Standing): StandingPayload {
+  return { ...standing, until: standing.until?.toISOString() ?? null };
+}
+
 /** Total weight of strikes that haven't expired or been revoked. */
 export async function activeStrikeWeight(userId: string) {
   const result = await prisma.strike.aggregate({
@@ -24,27 +30,32 @@ export async function activeStrikeWeight(userId: string) {
 }
 
 export async function getStanding(userId: string): Promise<Standing> {
-  const [user, activeStrikes] = await Promise.all([
+  const [user, activeStrikes, policy] = await Promise.all([
     prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { status: true, statusUntil: true } }),
     activeStrikeWeight(userId),
+    getModerationPolicy(),
   ]);
   const status = effectiveStatus(user);
   return {
     status,
     until: status === "MUTED" || status === "SUSPENDED" ? user.statusUntil : null,
     activeStrikes,
-    strikeLimit: MODERATION.strikeLimit,
+    strikeLimit: policy.strikeLimit,
   };
 }
 
 /** The penalty for a strike total: warning, mute, temporary suspension, or suspension pending review. */
-function penaltyFor(activeStrikes: number, severe: boolean): { status: UserStatus; until: Date | null } | null {
-  if (severe || activeStrikes >= MODERATION.strikeLimit) return { status: "SUSPENDED", until: null };
-  if (activeStrikes >= MODERATION.suspendAt) {
-    return { status: "SUSPENDED", until: new Date(Date.now() + MODERATION.suspendDays * DAY_MS) };
+function penaltyFor(
+  activeStrikes: number,
+  severe: boolean,
+  policy: ModerationPolicy,
+): { status: UserStatus; until: Date | null } | null {
+  if (severe || activeStrikes >= policy.strikeLimit) return { status: "SUSPENDED", until: null };
+  if (activeStrikes >= policy.suspendAt) {
+    return { status: "SUSPENDED", until: new Date(Date.now() + policy.suspendDays * DAY_MS) };
   }
-  if (activeStrikes >= MODERATION.muteAt) {
-    return { status: "MUTED", until: new Date(Date.now() + MODERATION.muteHours * 60 * 60 * 1000) };
+  if (activeStrikes >= policy.muteAt) {
+    return { status: "MUTED", until: new Date(Date.now() + policy.muteHours * 60 * 60 * 1000) };
   }
   return null;
 }
@@ -61,6 +72,7 @@ export async function recordStrike(params: {
   severe: boolean;
 }): Promise<{ standing: Standing; statusChanged: boolean }> {
   const { userId, messageId, category, weight, severe } = params;
+  const policy = await getModerationPolicy();
 
   if (weight > 0) {
     await prisma.strike.create({
@@ -69,13 +81,13 @@ export async function recordStrike(params: {
         messageId,
         category,
         weight,
-        expiresAt: new Date(Date.now() + MODERATION.strikeExpiryDays * DAY_MS),
+        expiresAt: new Date(Date.now() + policy.strikeExpiryDays * DAY_MS),
       },
     });
   }
 
   const before = await getStanding(userId);
-  const penalty = weight > 0 ? penaltyFor(before.activeStrikes, severe) : null;
+  const penalty = weight > 0 ? penaltyFor(before.activeStrikes, severe, policy) : null;
   if (!penalty) return { standing: before, statusChanged: false };
 
   const higher = STATUS_RANK[penalty.status] > STATUS_RANK[before.status];

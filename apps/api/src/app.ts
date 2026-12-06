@@ -2,9 +2,14 @@ import cors from "cors";
 import express, { NextFunction, Request, Response } from "express";
 import multer from "multer";
 import { UPLOADS_DIR } from "./config";
+import { adminRouter } from "./routes/admin";
 import { authRouter } from "./routes/auth";
+import { legalRouter } from "./routes/legal";
+import { downloadExport } from "./controllers/meController";
+import { asyncHandler } from "./middleware/asyncHandler";
 import { meRouter } from "./routes/me";
 import { adsRouter, metaRouter } from "./routes/meta";
+import { aiRouter } from "./routes/ai";
 import { messagesRouter } from "./routes/messages";
 import { roomsRouter } from "./routes/rooms";
 import { uploadRouter } from "./routes/uploads";
@@ -21,8 +26,13 @@ app.use("/api/auth", authRouter);
 app.use("/api/me", meRouter);
 app.use("/api/rooms", roomsRouter);
 app.use("/api/messages", messagesRouter);
+app.use("/api/ai", aiRouter);
 app.use("/api/users", usersRouter);
 app.use("/api/upload", uploadRouter);
+app.use("/api/admin", adminRouter);
+// Opened in a browser from the app, so it authenticates with its own short-lived token.
+app.get("/api/export/:token", asyncHandler(downloadExport));
+app.use("/legal", legalRouter);
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok" });

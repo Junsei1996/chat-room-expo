@@ -6,8 +6,13 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeInDown } from "react-native-reanimated";
 
 import { Avatar } from "@/components/ui/Avatar";
+import {
+  MessageContextMenu,
+  type MessageAction,
+  type MessageActionOptions,
+} from "@/components/ui/MessageContextMenu";
 import { triggerHaptic } from "@/components/ui/PressableScale";
-import { textDirectionStyle } from "@/constants/languages";
+import { textScriptStyle } from "@/constants/languages";
 import { Radius, Spacing, Type, colorForSeed, withAlpha } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
 import { formatTime } from "@/i18n/helpers";
@@ -24,7 +29,13 @@ type MessageBubbleProps = {
   onImagePress?: (uri: string) => void;
   /** Tapping the status icon (or a failed/blocked/hidden bubble) of your own message. */
   onStatusPress?: (message: Message) => void;
-  /** Long press: reply, report or block. */
+  /** A choice from the native long-press menu (reply, copy, translate, explain, report, block). */
+  onAction?: (message: Message, action: MessageAction) => void;
+  /** Which AI features the menu offers (keep this object stable: the bubble is memoized). */
+  aiFeatures?: Pick<MessageActionOptions, "canTranslate" | "canExplain">;
+  /** A translation to show under the text (Phase 6). */
+  translation?: string | null;
+  /** Opens the actions sheet: the screen-reader route to the same actions. */
   onLongPress?: (message: Message) => void;
   /** Tapping the quoted message above a reply. */
   onReplyPress?: (messageId: string) => void;
@@ -51,6 +62,9 @@ export const MessageBubble = memo(function MessageBubble({
   animate = false,
   onImagePress,
   onStatusPress,
+  onAction,
+  aiFeatures,
+  translation,
   onLongPress,
   onReplyPress,
   highlighted = false,
@@ -59,6 +73,9 @@ export const MessageBubble = memo(function MessageBubble({
   const { colors } = useTheme();
   const { t } = useTranslation();
   const mine = message.isCurrentUser ?? false;
+  const bot = message.user.isBot ?? false;
+  // The AI host's name is translated; everyone else's is their own.
+  const senderName = bot ? t("aiHost.name") : message.user.name;
   const isImage = message.type === "image" && !!message.imageUrl;
   const status = message.status ?? "sent";
   const problem = mine && (status === "failed" || status === "blocked" || status === "hidden");
@@ -94,7 +111,9 @@ export const MessageBubble = memo(function MessageBubble({
   const replyName = reply && !reply.unavailable
     ? reply.userId === currentUserId
       ? t("reply.you")
-      : reply.userName
+      : reply.userIsBot
+        ? t("aiHost.name")
+        : reply.userName
     : "";
   const replyText = reply && !reply.unavailable
     ? reply.type === "image"
@@ -115,16 +134,29 @@ export const MessageBubble = memo(function MessageBubble({
       {!mine ? (
         <View style={styles.avatarSlot}>
           {isLastInGroup ? (
-            <Avatar name={message.user.name} seed={message.userId} size={AVATAR_SIZE} />
+            bot ? (
+              <View style={[styles.botAvatar, { backgroundColor: colors.accentSoft }]}>
+                <Ionicons name="sparkles" size={15} color={colors.accent} />
+              </View>
+            ) : (
+              <Avatar name={message.user.name} seed={message.userId} size={AVATAR_SIZE} />
+            )
           ) : null}
         </View>
       ) : null}
 
       <View style={[styles.column, mine ? styles.columnMine : styles.columnOther]}>
         {!mine && isFirstInGroup ? (
-          <Text style={[styles.sender, { color: colorForSeed(message.userId) }]}>
-            {message.user.name}
-          </Text>
+          <View style={styles.senderRow}>
+            <Text style={[styles.sender, { color: bot ? colors.accent : colorForSeed(message.userId) }]}>
+              {senderName}
+            </Text>
+            {bot ? (
+              <View style={[styles.botBadge, { backgroundColor: colors.accentSoft }]}>
+                <Text style={[styles.botBadgeText, { color: colors.accent }]}>{t("aiHost.badge")}</Text>
+              </View>
+            ) : null}
+          </View>
         ) : null}
 
         {reply ? (
@@ -150,7 +182,7 @@ export const MessageBubble = memo(function MessageBubble({
             <Text
               style={[
                 styles.quoteText,
-                textDirectionStyle(replyText),
+                textScriptStyle(replyText, Type.caption),
                 { color: colors.textSecondary, fontStyle: reply.unavailable ? "italic" : "normal" },
               ]}
               numberOfLines={2}
@@ -160,38 +192,53 @@ export const MessageBubble = memo(function MessageBubble({
           </Pressable>
         ) : null}
 
-        {isImage ? (
-          <Pressable
-            onPress={() => (problem ? pressStatus() : onImagePress?.(message.imageUrl!))}
-            onLongPress={longPress}
-            accessibilityActions={onLongPress ? [{ name: "longpress", label: t("actions.title") }] : undefined}
-            onAccessibilityAction={longPress}
-            accessibilityRole="imagebutton"
-            accessibilityLabel={t("chat.photoFrom", { name: mine ? t("chat.you") : message.user.name })}
-            style={[styles.imageBubble, corners, { borderColor: colors.border }, problemBorder]}
-          >
-            <Image
-              source={{ uri: message.imageUrl! }}
-              style={[styles.image, problem && styles.imageProblem]}
-              contentFit="cover"
-              transition={200}
-            />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={problem ? pressStatus : undefined}
-            onLongPress={longPress}
-            accessibilityActions={onLongPress ? [{ name: "longpress", label: t("actions.title") }] : undefined}
-            onAccessibilityAction={longPress}
-            accessibilityRole={problem ? "button" : undefined}
-            accessibilityHint={problem ? t(`status.${status}`) : undefined}
-            style={[styles.bubble, corners, { backgroundColor: bubbleColor }, problemBorder]}
-          >
-            <Text style={[styles.text, textDirectionStyle(message.content), { color: textColor }]} selectable>
-              {message.content}
-            </Text>
-          </Pressable>
-        )}
+        <MessageContextMenu message={message} options={{ ...aiFeatures, translated: !!translation }} onAction={onAction}>
+          {isImage ? (
+            <Pressable
+              onPress={() => (problem ? pressStatus() : onImagePress?.(message.imageUrl!))}
+              onLongPress={onAction ? undefined : longPress}
+              accessibilityActions={onLongPress ? [{ name: "longpress", label: t("actions.title") }] : undefined}
+              onAccessibilityAction={longPress}
+              accessibilityRole="imagebutton"
+              accessibilityLabel={t("chat.photoFrom", { name: mine ? t("chat.you") : message.user.name })}
+              style={[styles.imageBubble, corners, { borderColor: colors.border }, problemBorder]}
+            >
+              <Image
+                source={{ uri: message.imageUrl! }}
+                style={[styles.image, problem && styles.imageProblem]}
+                contentFit="cover"
+                transition={200}
+              />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={problem ? pressStatus : undefined}
+              onLongPress={onAction ? undefined : longPress}
+              accessibilityActions={onLongPress ? [{ name: "longpress", label: t("actions.title") }] : undefined}
+              onAccessibilityAction={longPress}
+              accessibilityRole={problem ? "button" : undefined}
+              accessibilityHint={problem ? t(`status.${status}`) : undefined}
+              style={[styles.bubble, corners, { backgroundColor: bubbleColor }, problemBorder]}
+            >
+              <Text style={[styles.text, textScriptStyle(message.content, Type.body), { color: textColor }]}>
+                {message.content}
+              </Text>
+              {translation ? (
+                <View
+                  style={[styles.translation, { borderTopColor: colors.borderStrong }]}
+                  accessibilityLabel={`${t("translation.label")}: ${translation}`}
+                >
+                  <Text style={[styles.translationLabel, { color: textColor }]}>
+                    {t("translation.label")}
+                  </Text>
+                  <Text style={[styles.text, textScriptStyle(translation, Type.body), { color: textColor }]}>
+                    {translation}
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          )}
+        </MessageContextMenu>
 
         {showFooter ? (
           <View style={styles.footer}>
@@ -247,10 +294,47 @@ const styles = StyleSheet.create({
   columnOther: {
     alignItems: "flex-start",
   },
+  senderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    marginStart: Spacing.sm,
+  },
   sender: {
     ...Type.caption,
     fontWeight: "700",
-    marginLeft: Spacing.sm,
+  },
+  botBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: Radius.pill,
+  },
+  botBadgeText: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
+  },
+  botAvatar: {
+    width: AVATAR_SIZE,
+    height: AVATAR_SIZE,
+    borderRadius: AVATAR_SIZE / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  translation: {
+    marginTop: 6,
+    paddingTop: 6,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    gap: 2,
+  },
+  translationLabel: {
+    ...Type.caption,
+    opacity: 0.7,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    textTransform: "uppercase",
   },
   bubble: {
     paddingHorizontal: 14,

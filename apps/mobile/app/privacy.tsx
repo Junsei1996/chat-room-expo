@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 
 import { InfoScreen } from "@/components/ui/InfoScreen";
+import { legalUrl } from "@/services/api";
 
-const privacyUrl = "https://www.freeprivacypolicy.com/blog/privacy-policy-template/";
 
 export default function PrivacyScreen() {
   const { t } = useTranslation();
@@ -12,7 +12,7 @@ export default function PrivacyScreen() {
       title={t("privacy.title")}
       subtitle={t("privacy.subtitle")}
       linkLabel={t("privacy.link")}
-      url={privacyUrl}
+      url={legalUrl("privacy")}
       items={[
         {
           icon: "key-outline",
@@ -31,6 +31,18 @@ export default function PrivacyScreen() {
           color: "#F59E0B",
           title: t("privacy.aiTitle"),
           body: t("privacy.aiBody"),
+        },
+        {
+          icon: "megaphone-outline",
+          color: "#EC4899",
+          title: t("privacy.adsTitle"),
+          body: t("privacy.adsBody"),
+        },
+        {
+          icon: "download-outline",
+          color: "#06B6D4",
+          title: t("privacy.controlTitle"),
+          body: t("privacy.controlBody"),
         },
         {
           icon: "server-outline",

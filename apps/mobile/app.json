@@ -39,7 +39,34 @@
           }
         }
       ],
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "ios": {
+            "fonts": [
+              "./assets/fonts/NotoNastaliqUrdu-Regular.ttf",
+              "./assets/fonts/NotoNastaliqUrdu-Bold.ttf"
+            ]
+          },
+          "android": {
+            "fonts": [
+              {
+                "fontFamily": "Noto Nastaliq Urdu",
+                "fontDefinitions": [
+                  {
+                    "path": "./assets/fonts/NotoNastaliqUrdu-Regular.ttf",
+                    "weight": 400
+                  },
+                  {
+                    "path": "./assets/fonts/NotoNastaliqUrdu-Bold.ttf",
+                    "weight": 700
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
       "expo-image",
       [
         "expo-image-picker",
@@ -57,13 +84,21 @@
               "en",
               "es",
               "ar",
-              "ur"
+              "ur",
+              "fr",
+              "hi",
+              "fa",
+              "tr"
             ],
             "android": [
               "en",
               "es",
               "ar",
-              "ur"
+              "ur",
+              "fr",
+              "hi",
+              "fa",
+              "tr"
             ]
           }
         }

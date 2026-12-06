@@ -6,9 +6,11 @@ import { StyleSheet, Text, View } from "react-native";
 import { LanguageBadge } from "@/components/ui/LanguageBadge";
 import { LiveDot } from "@/components/ui/LiveDot";
 import { PressableScale } from "@/components/ui/PressableScale";
+import { RoomSponsorLine } from "@/components/ui/RoomSponsorStrip";
+import { textScriptStyle } from "@/constants/languages";
 import { Radius, Spacing, Type, shadow } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
-import { directionalIcon, levelText, pairA11y, pairText } from "@/i18n/helpers";
+import { directionalIcon, formatDate, formatTime, levelText, pairA11y, pairText } from "@/i18n/helpers";
 import type { Room } from "@/services/api";
 
 type RoomCardProps = {
@@ -16,19 +18,32 @@ type RoomCardProps = {
   onPress: (room: Room) => void;
 };
 
+/** Today: the time; earlier: the date. */
+function activityLabel(value: string) {
+  const date = new Date(value);
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? formatTime(date)
+    : formatDate(date, { month: "short", day: "numeric" });
+}
+
 export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
+  // Newest message text; a photo label when the newest message is a photo; the description before any message.
+  const preview = room.lastMessage || (room.lastMessageAt ? t("roomCard.photo") : room.description);
 
   return (
     <PressableScale
       onPress={() => onPress(room)}
       scaleTo={0.98}
-      accessibilityLabel={t("roomCard.a11y", {
-        name: room.name,
-        pair: pairA11y(t, room.baseLanguage, room.targetLanguage, room.level),
-        count: room.online,
-      })}
+      accessibilityLabel={
+        t("roomCard.a11y", {
+          name: room.name,
+          pair: pairA11y(t, room.baseLanguage, room.targetLanguage, room.level),
+          count: room.online,
+        }) + (room.sponsor ? `, ${t("ads.roomCardA11y", { name: room.sponsor.name })}` : "")
+      }
       accessibilityHint={t("roomCard.hint")}
       style={[
         styles.card,
@@ -40,7 +55,7 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
         <LanguageBadge code={room.targetLanguage} />
         <View style={styles.titleBlock}>
           <View style={styles.titleRow}>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+            <Text style={[styles.title, { color: colors.text }, textScriptStyle(room.name, styles.title)]} numberOfLines={1}>
               {room.name}
             </Text>
             {room.privacy === "Private" ? (
@@ -50,13 +65,17 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
           <Text style={[styles.meta, { color: colors.textTertiary }]} numberOfLines={1}>
             {pairText(t, room.baseLanguage, room.targetLanguage)} · {levelText(t, room.level)}
           </Text>
+          {room.sponsor ? <RoomSponsorLine sponsor={room.sponsor} /> : null}
         </View>
         <Ionicons name={directionalIcon("chevron-forward")} size={18} color={colors.textTertiary} />
       </View>
 
-      {room.lastMessage ? (
-        <Text style={[styles.preview, { color: colors.textSecondary }]} numberOfLines={2}>
-          {room.lastMessage}
+      {preview ? (
+        <Text
+          style={[styles.preview, { color: colors.textSecondary }, textScriptStyle(preview, styles.preview)]}
+          numberOfLines={2}
+        >
+          {preview}
         </Text>
       ) : null}
 
@@ -69,6 +88,11 @@ export const RoomCard = memo(function RoomCard({ room, onPress }: RoomCardProps)
           <Ionicons name="people" size={13} color={colors.textSecondary} />
           <Text style={[styles.chipText, { color: colors.textSecondary }]}>{room.members}</Text>
         </View>
+        {room.lastMessageAt ? (
+          <Text style={[styles.activity, { color: colors.textTertiary }]} numberOfLines={1}>
+            {activityLabel(room.lastMessageAt)}
+          </Text>
+        ) : null}
       </View>
     </PressableScale>
   );
@@ -110,7 +134,12 @@ const styles = StyleSheet.create({
   },
   footer: {
     flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.xs,
+  },
+  activity: {
+    ...Type.caption,
+    marginStart: "auto",
   },
   chip: {
     flexDirection: "row",

@@ -1,9 +1,9 @@
-import type { ErrorCode } from "@chatflow/shared";
+import type { ClientToServerEvents, SendMessageResult, ServerToClientEvents } from "@chatflow/shared";
 import fs from "fs";
 import type http from "http";
 import path from "path";
 import { Server } from "socket.io";
-import { MESSAGE_MAX_LENGTH, MODERATION, UPLOADS_DIR } from "./config";
+import { MESSAGE_MAX_LENGTH, UPLOADS_DIR } from "./config";
 import { UPLOAD_FILENAME_PATTERN } from "./middleware/uploadMiddleware";
 import { prisma } from "./prisma";
 import {
@@ -13,16 +13,21 @@ import {
   ensureMembership,
   findAccount,
   isLockedOut,
+  isMember,
   verifyToken,
 } from "./services/access";
+import { isDeviceBanned, readDevice, recordDevice } from "./services/devices";
 import { REPLY_TO_INCLUDE, serializeMessage } from "./services/messages";
+import { enterRoom, leaveAllRooms, leaveRoom, onlineCount } from "./services/presence";
+import { getModerationPolicy } from "./services/meta";
 import { moderateMessage } from "./services/moderation";
-import { recordStrike, type Standing } from "./services/strikes";
+import { recordStrike, standingPayload, type Standing } from "./services/strikes";
 
-type SendResult =
-  | { status: "sent"; message: ReturnType<typeof serializeMessage> }
-  | { status: "blocked"; message: ReturnType<typeof serializeMessage>; standing: Standing; strikeAdded: boolean }
-  | { status: "rejected"; code: ErrorCode; until?: Date | null };
+type SocketData = {
+  user: { id: string; name: string };
+  /** Hash of the app install's device id, when the app sent one (services/devices.ts). */
+  deviceId: string | null;
+};
 
 const MIME_BY_EXTENSION: Record<string, string> = {
   jpg: "image/jpeg",
@@ -36,10 +41,10 @@ const MIME_BY_EXTENSION: Record<string, string> = {
 // Recent send times per user, for the message rate limit.
 const recentSends = new Map<string, number[]>();
 
-function rateLimited(userId: string) {
+function rateLimited(userId: string, limit: { messagesPerWindow: number; rateWindowSeconds: number }) {
   const now = Date.now();
-  const recent = (recentSends.get(userId) ?? []).filter((time) => now - time < MODERATION.rateLimitWindowMs);
-  if (recent.length >= MODERATION.rateLimitCount) {
+  const recent = (recentSends.get(userId) ?? []).filter((time) => now - time < limit.rateWindowSeconds * 1000);
+  if (recent.length >= limit.messagesPerWindow) {
     recentSends.set(userId, recent);
     return true;
   }
@@ -50,33 +55,20 @@ function rateLimited(userId: string) {
 
 /** Tells all of a user's open sockets about a status change, and disconnects them if locked out. */
 export function notifyAccountStatus(userId: string, standing: Standing) {
-  io.to(`user:${userId}`).emit("account-status", {
-    status: standing.status,
-    until: standing.until ? standing.until.toISOString() : null,
-    activeStrikes: standing.activeStrikes,
-    strikeLimit: standing.strikeLimit,
-  });
+  io.to(`user:${userId}`).emit("account-status", standingPayload(standing));
   if (isLockedOut(standing.status)) {
     io.in(`user:${userId}`).disconnectSockets(true);
   }
 }
 
-let io: Server;
-const roomPresence = new Map<string, Set<string>>();
-
-function getRoomSet(roomId: string) {
-  if (!roomPresence.has(roomId)) {
-    roomPresence.set(roomId, new Set());
-  }
-  return roomPresence.get(roomId)!;
+/** Disconnects every open socket on a device that was just banned. */
+export function disconnectDevice(deviceId: string) {
+  io.in(`device:${deviceId}`).disconnectSockets(true);
 }
 
+let io: Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>;
 function emitRoomPresence(roomId: string) {
-  const set = roomPresence.get(roomId);
-  io.to(roomId).emit("room-presence", {
-    roomId,
-    onlineCount: set ? set.size : 0,
-  });
+  io.to(roomId).emit("room-presence", { roomId, onlineCount: onlineCount(roomId) });
 }
 
 /**
@@ -97,7 +89,7 @@ function ownUploadPath(imageUrl: string) {
 }
 
 export function initSocket(server: http.Server) {
-  io = new Server(server, {
+  io = new Server<ClientToServerEvents, ServerToClientEvents, Record<string, never>, SocketData>(server, {
     cors: {
       origin: true,
       credentials: true,
@@ -120,7 +112,13 @@ export function initSocket(server: http.Server) {
       if (isLockedOut(effectiveStatus(account))) {
         return next(new Error("Account suspended"));
       }
+      const device = readDevice(socket.handshake.auth?.deviceId, socket.handshake.auth?.platform);
+      if (await isDeviceBanned(device)) {
+        return next(new Error("Device banned"));
+      }
+      void recordDevice(account.id, device);
       socket.data.user = { id: account.id, name: account.name };
+      socket.data.deviceId = device?.id ?? null;
       next();
     } catch {
       next(new Error("Invalid token"));
@@ -130,6 +128,8 @@ export function initSocket(server: http.Server) {
   io.on("connection", (socket) => {
     // A per-user channel, so status changes reach every device the user is on.
     socket.join(`user:${socket.data.user.id}`);
+    // A per-device channel, so a device ban disconnects it at once.
+    if (socket.data.deviceId) socket.join(`device:${socket.data.deviceId}`);
 
     socket.on("join-room", async (payload: { roomId?: unknown }) => {
       const roomId = typeof payload?.roomId === "string" ? payload.roomId : "";
@@ -139,14 +139,19 @@ export function initSocket(server: http.Server) {
         const userId = socket.data.user.id as string;
         const room = await prisma.room.findUnique({
           where: { id: roomId },
-          select: { id: true, privacy: true },
+          select: { id: true, privacy: true, closedAt: true },
         });
         // Private rooms need a membership, which joining by code creates.
         if (!room || !(await canAccessRoom(userId, room))) return;
 
-        await ensureMembership(userId, roomId);
+        // Closed rooms stay readable for their members but take no new ones.
+        if (room.closedAt) {
+          if (!(await isMember(userId, roomId))) return;
+        } else {
+          await ensureMembership(userId, roomId);
+        }
         socket.join(roomId);
-        getRoomSet(roomId).add(socket.id);
+        enterRoom(roomId, socket.id, userId);
         emitRoomPresence(roomId);
       } catch (error) {
         console.error("join-room failed", error);
@@ -157,8 +162,7 @@ export function initSocket(server: http.Server) {
       const roomId = typeof payload?.roomId === "string" ? payload.roomId : "";
       if (!roomId) return;
       socket.leave(roomId);
-      getRoomSet(roomId).delete(socket.id);
-      emitRoomPresence(roomId);
+      if (leaveRoom(roomId, socket.id)) emitRoomPresence(roomId);
     });
 
     socket.on(
@@ -171,7 +175,7 @@ export function initSocket(server: http.Server) {
           content?: unknown;
           imageUrl?: unknown;
         },
-        ack?: (result: SendResult) => void,
+        ack?: (result: SendMessageResult) => void,
       ) => {
         const reply = typeof ack === "function" ? ack : () => {};
         const roomId = typeof payload?.roomId === "string" ? payload.roomId : "";
@@ -199,15 +203,16 @@ export function initSocket(server: http.Server) {
             return;
           }
           if (!canPost(status)) {
-            return reply({ status: "rejected", code: "ACCOUNT_MUTED", until: account.statusUntil });
+            return reply({ status: "rejected", code: "ACCOUNT_MUTED", until: account.statusUntil?.toISOString() ?? null });
           }
-          if (rateLimited(account.id)) return reply({ status: "rejected", code: "RATE_LIMITED" });
+          if (rateLimited(account.id, await getModerationPolicy())) return reply({ status: "rejected", code: "RATE_LIMITED" });
 
           const room = await prisma.room.findUnique({
             where: { id: roomId },
-            select: { baseLanguage: true, targetLanguage: true },
+            select: { baseLanguage: true, targetLanguage: true, closedAt: true },
           });
           if (!room) return reply({ status: "rejected", code: "ROOM_NOT_FOUND" });
+          if (room.closedAt) return reply({ status: "rejected", code: "ROOM_CLOSED" });
 
           // Replies must point at a delivered message in the same room; otherwise send without the quote.
           const replyToId = requestedReplyTo
@@ -257,7 +262,7 @@ export function initSocket(server: http.Server) {
             reply({
               status: "blocked",
               message: serializeMessage(blocked, sender),
-              standing,
+              standing: standingPayload(standing),
               strikeAdded: verdict.strikeWeight > 0,
             });
             if (statusChanged) notifyAccountStatus(account.id, standing);
@@ -279,8 +284,9 @@ export function initSocket(server: http.Server) {
           await prisma.room.update({
             where: { id: roomId },
             data: {
-              lastMessage: content ? content.slice(0, 200) : "Sent an image",
-              lastActive: "Just now",
+              // No text for photo-only messages: the app shows a translated "Photo" label.
+              lastMessage: content ? content.slice(0, 200) : null,
+              lastMessageAt: message.createdAt,
             },
           });
 
@@ -295,11 +301,7 @@ export function initSocket(server: http.Server) {
     );
 
     socket.on("disconnect", () => {
-      for (const [roomId, set] of roomPresence) {
-        if (set.delete(socket.id)) {
-          emitRoomPresence(roomId);
-        }
-      }
+      for (const roomId of leaveAllRooms(socket.id)) emitRoomPresence(roomId);
     });
   });
 }

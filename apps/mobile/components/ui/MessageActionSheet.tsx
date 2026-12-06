@@ -7,10 +7,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Button } from "@/components/ui/Button";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  messageActions,
+  type MessageAction,
+  type MessageActionOptions,
+} from "@/components/ui/MessageContextMenu";
 import { triggerHaptic } from "@/components/ui/PressableScale";
 import { SettingsGroup, SettingsRow } from "@/components/ui/SettingsRow";
 import { TextField } from "@/components/ui/TextField";
-import { textDirectionStyle } from "@/constants/languages";
+import { textScriptStyle } from "@/constants/languages";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useTheme } from "@/context/theme-context";
 import { apiErrorMessage } from "@/i18n/helpers";
@@ -19,17 +24,37 @@ import type { FlagReason, Message } from "@/services/api";
 const REASONS = FLAG_REASONS;
 
 type MessageActionSheetProps = {
-  /** The long-pressed message; the sheet is open while this is set. */
+  /** The message; the sheet is open while this is set. */
   message: Message | null;
+  /** "report" opens straight on the report form (chosen from the native menu). */
+  startAt?: "actions" | "report";
   onClose: () => void;
   onReply: (message: Message) => void;
+  onCopy: (message: Message) => void;
+  /** Translate, hide the translation, or explain (Phase 6). */
+  aiOptions?: MessageActionOptions;
+  onAiAction?: (message: Message, action: MessageAction) => void;
   /** Sends the report; throws on failure so the sheet can show the error. */
   onReport: (message: Message, reason: FlagReason, note: string) => Promise<void>;
   onBlock: (message: Message) => void;
 };
 
-/** Long-press options for a chat message: reply, report (with a reason form) and block. */
-export function MessageActionSheet({ message, onClose, onReply, onReport, onBlock }: MessageActionSheetProps) {
+/**
+ * Actions for a chat message as a sheet: reply, copy, report (with a reason form) and block.
+ * The long-press menu is native (MessageContextMenu); this sheet holds the report form and is
+ * the screen-reader route to the same actions.
+ */
+export function MessageActionSheet({
+  message,
+  startAt = "actions",
+  onClose,
+  onReply,
+  onCopy,
+  aiOptions,
+  onAiAction,
+  onReport,
+  onBlock,
+}: MessageActionSheetProps) {
   const { colors } = useTheme();
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
@@ -38,6 +63,12 @@ export function MessageActionSheet({ message, onClose, onReply, onReport, onBloc
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  // Each time the sheet opens for a message, start on the requested step.
+  const [openedFor, setOpenedFor] = useState<Message | null>(null);
+  if (message !== openedFor) {
+    setOpenedFor(message);
+    if (message) setStep(startAt);
+  }
 
   const close = () => {
     setStep("actions");
@@ -48,11 +79,15 @@ export function MessageActionSheet({ message, onClose, onReply, onReport, onBloc
   };
 
   const mine = message?.isCurrentUser ?? false;
-  // Only delivered messages from the server can be replied to or reported.
-  const delivered = message?.status === "sent" && !message.id.startsWith("local-");
-  const canReply = delivered;
-  const canReport = delivered && !mine;
-  const canBlock = !!message && !mine;
+  const actions = messageActions(message, aiOptions);
+  const aiActions = actions.filter(
+    (action): action is "translate" | "hideTranslation" | "explain" =>
+      action === "translate" || action === "hideTranslation" || action === "explain",
+  );
+  const canReply = actions.includes("reply");
+  const canCopy = actions.includes("copy");
+  const canReport = actions.includes("report");
+  const canBlock = actions.includes("block");
 
   const submitReport = async () => {
     if (!message) return;
@@ -85,11 +120,11 @@ export function MessageActionSheet({ message, onClose, onReply, onReport, onBloc
       visible={!!message}
       animationType="slide"
       presentationStyle={Platform.OS === "ios" ? "formSheet" : undefined}
-      onRequestClose={step === "report" ? () => setStep("actions") : close}
+      onRequestClose={step === "report" && startAt !== "report" ? () => setStep("actions") : close}
     >
       <View style={[styles.sheet, { backgroundColor: colors.background }]}>
         <View style={styles.toolbar}>
-          {step === "report" ? (
+          {step === "report" && startAt !== "report" ? (
             <IconButton icon="chevron-back" accessibilityLabel={t("common.goBack")} onPress={() => setStep("actions")} />
           ) : null}
           <Text style={[styles.title, { color: colors.text }]} accessibilityRole="header">
@@ -105,16 +140,16 @@ export function MessageActionSheet({ message, onClose, onReply, onReport, onBloc
           {message ? (
             <View style={[styles.preview, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <Text style={[styles.previewName, { color: colors.textSecondary }]}>
-                {mine ? t("reply.you") : message.user.name}
+                {mine ? t("reply.you") : message.user.isBot ? t("aiHost.name") : message.user.name}
               </Text>
-              <Text style={[styles.previewText, textDirectionStyle(preview), { color: colors.text }]} numberOfLines={3}>
+              <Text style={[styles.previewText, textScriptStyle(preview, Type.body), { color: colors.text }]} numberOfLines={3}>
                 {preview}
               </Text>
             </View>
           ) : null}
 
           {step === "actions" ? (
-            canReply || canReport || canBlock ? (
+            actions.length > 0 ? (
               <SettingsGroup>
                 {canReply ? (
                   <SettingsRow
@@ -125,9 +160,38 @@ export function MessageActionSheet({ message, onClose, onReply, onReport, onBloc
                       if (message) onReply(message);
                       close();
                     }}
-                    last={!canReport && !canBlock}
+                    last={!canCopy && !canReport && !canBlock}
                   />
                 ) : null}
+                {canCopy ? (
+                  <SettingsRow
+                    title={t("actions.copy")}
+                    icon="copy-outline"
+                    iconColor="#8B5CF6"
+                    onPress={() => {
+                      if (message) onCopy(message);
+                      close();
+                    }}
+                    last={aiActions.length === 0 && !canReport && !canBlock}
+                  />
+                ) : null}
+                {aiActions.map((action, index) => (
+                  <SettingsRow
+                    key={action}
+                    title={t(`actions.${action}`)}
+                    icon={action === "explain" ? "bulb-outline" : "language-outline"}
+                    iconColor="#10B981"
+                    onPress={() => {
+                      if (message) {
+                        const target = message;
+                        close();
+                        // Explain opens its own sheet once this one has closed.
+                        setTimeout(() => onAiAction?.(target, action), action === "explain" ? 350 : 0);
+                      }
+                    }}
+                    last={index === aiActions.length - 1 && !canReport && !canBlock}
+                  />
+                ))}
                 {canReport ? (
                   <SettingsRow
                     title={t("actions.report")}

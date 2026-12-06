@@ -1,5 +1,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
+import * as WebBrowser from "expo-web-browser";
 import { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useTranslation } from "react-i18next";
@@ -12,6 +13,7 @@ import { TextField } from "@/components/ui/TextField";
 import { Radius, Spacing, Type } from "@/constants/theme";
 import { useAuth } from "@/context/auth-context";
 import { useTheme } from "@/context/theme-context";
+import { legalUrl } from "@/services/api";
 import { apiErrorMessage } from "@/i18n/helpers";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -180,6 +182,18 @@ export default function RegisterScreen() {
         </Animated.View>
       ) : null}
 
+      <View style={styles.legalBlock}>
+        <Text style={[styles.legal, { color: colors.textTertiary }]}>{t("auth.register.legal")}</Text>
+        <View style={styles.legalLinks}>
+          <Pressable onPress={() => WebBrowser.openBrowserAsync(legalUrl("terms"))} accessibilityRole="link" hitSlop={8}>
+            <Text style={[styles.legalLink, { color: colors.textSecondary }]}>{t("auth.register.terms")}</Text>
+          </Pressable>
+          <Pressable onPress={() => WebBrowser.openBrowserAsync(legalUrl("privacy"))} accessibilityRole="link" hitSlop={8}>
+            <Text style={[styles.legalLink, { color: colors.textSecondary }]}>{t("auth.register.privacy")}</Text>
+          </Pressable>
+        </View>
+      </View>
+
       <Button
         label={t("auth.register.submit")}
         icon="arrow-forward"
@@ -215,6 +229,21 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     width: 72,
     textAlign: "right",
+  },
+  legalBlock: {
+    gap: Spacing.xxs,
+  },
+  legal: {
+    ...Type.caption,
+  },
+  legalLinks: {
+    flexDirection: "row",
+    gap: Spacing.md,
+  },
+  legalLink: {
+    ...Type.caption,
+    fontWeight: "700",
+    textDecorationLine: "underline",
   },
   ageRow: {
     flexDirection: "row",
